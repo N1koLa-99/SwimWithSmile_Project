@@ -100,14 +100,17 @@ async function loadCalCache(db) {
   (r.results || []).forEach((x) => { let ev = []; try { ev = JSON.parse(x.events || '[]'); } catch {} m[x.k] = { events: ev, fetchedAt: x.fetchedAt, error: x.error, url: x.url }; });
   return m;
 }
-// Треньорите от отбора на този токен, които са свързали календар
-function teamCalCoaches(store, token) {
+// Календарите, нужни за заявката: на треньорите от отбора на този токен
+// (+ за „Днес" — и моите календари от другите ми отбори). Ключът е iCal адресът.
+function teamCalCoaches(store, token, action) {
   const id = String(token || '').slice(0, String(token || '').lastIndexOf('.'));
   const me = (store.Coaches || []).find((c) => c.id === id);
   if (!me) return [];
+  const email = String(me.email || '').trim().toLowerCase();
   const seen = {};
-  return (store.Coaches || []).filter((c) => c.teamId === me.teamId && /^(true|1|да)$/i.test(c.active) && /^true$/i.test(c.calendarOn) && /^https?:\/\//i.test(c.icsUrl || ''))
-    .map((c) => ({ key: String(c.email || '').trim().toLowerCase(), url: c.icsUrl }))
+  return (store.Coaches || []).filter((c) => (c.teamId === me.teamId || (action === 'today' && String(c.email || '').trim().toLowerCase() === email))
+      && /^(true|1|да)$/i.test(c.active) && /^true$/i.test(c.calendarOn) && /^https?:\/\//i.test(c.icsUrl || ''))
+    .map((c) => ({ key: String(c.icsUrl).trim(), url: String(c.icsUrl).trim() }))
     .filter((x) => x.key && !seen[x.key] && (seen[x.key] = 1));
 }
 
@@ -198,7 +201,7 @@ export async function onRequest(context) {
     if (CAL_ACTIONS[action]) {
       calcache = await loadCalCache(db);
       const fresh = body.payload && body.payload.fresh;
-      const need = teamCalCoaches(store, body.token).filter((c) => {
+      const need = teamCalCoaches(store, body.token, action).filter((c) => {
         const x = calcache[c.key];
         return fresh || !x || x.url !== c.url || !x.fetchedAt || Date.now() - Date.parse(x.fetchedAt) > CAL_TTL;
       });
@@ -224,8 +227,7 @@ export async function onRequest(context) {
     const keys = Object.keys(calDirty);
     if (keys.length) {
       for (const k of keys) {
-        const c = store.Coaches.find((x) => String(x.email || '').trim().toLowerCase() === k && x.icsUrl);
-        if (c) await refreshCal(db, k, c.icsUrl);
+        if (/^https?:\/\//i.test(k)) await refreshCal(db, k, k);
       }
     }
     return json(out);

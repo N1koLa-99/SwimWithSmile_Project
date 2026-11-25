@@ -983,6 +983,12 @@
           </div>
         </section>
       </div>
+      <section class="card card-pad rise" style="animation-delay:.22s">
+        <div class="card-section-title"><span class="ico">${I.user}</span>Основен треньор на всеки плувец</div>
+        <p class="subtle" style="margin-bottom:12px">Ако сте няколко треньори и си разделяте децата. Всеки плувец получава основен треньор, а в „Днес", „График" и „Плувци" се появява филтър „Моите".</p>
+        <label class="switch"><input type="checkbox" id="kidCoaches" ${t.kidCoaches ? 'checked' : ''} ${t.isOwner ? '' : 'disabled'}><span></span><span>${t.kidCoaches ? 'Включено' : 'Изключено'}</span></label>
+        ${t.isOwner ? '' : '<p class="hint" style="margin-top:8px">Само собственикът на отбора може да го включи или изключи.</p>'}
+      </section>
       ${t.isOwner ? `<section class="card card-pad rise demo-card">
         <div class="card-section-title"><span class="ico">🧪</span>Примерни данни</div>
         ${t.hasDemo
@@ -1027,6 +1033,13 @@
       try { const r = await API.switchTeam(b.dataset.switch); toast(`Ти си в „${r.teamName}"`, 'ok'); S.render(); } catch (e) { busy(b, false); err(e); }
     });
     const tn = $('#teamNew'); if (tn) tn.onclick = () => S.newTeamForm();
+    const kc = $('#kidCoaches'); if (kc && t.isOwner) kc.onchange = async () => {
+      const on = kc.checked; kc.disabled = true;
+      try {
+        await API.updateTeam({ kidCoaches: on }); await API.refreshBoot().catch(() => {});
+        toast(on ? 'Основен треньор — включено. Задай го в картона на всеки плувец.' : 'Основен треньор — изключено', 'ok'); drawTeam();
+      } catch (e) { kc.checked = !on; kc.disabled = false; err(e); }
+    };
     const da = $('#demoAdd'); if (da) da.onclick = async () => {
       busy(da, true, 'Създаване…');
       try { const r = await API.createDemo(); await API.refreshBoot().catch(() => {}); toast(`Готово: ${r.children} плувци, ${r.sessions} тренировки`, 'ok'); navigate('/app/today'); }

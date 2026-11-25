@@ -138,9 +138,11 @@ function actCalendarFeed_(p) {
    Google Calendar чрез ТАЙНИЯ iCal адрес на всеки треньор
    (Google Calendar → Настройки → моят календар → „Таен адрес във формат iCal").
    Изтегля се и се разчита извън заявката (exec.js); тук идват готовите
-   събития от кеша (CALCACHE[coachId] = { events, fetchedAt, error }).
+   събития от кеша (CALCACHE[iCal адрес] = { events, fetchedAt, error }).
+   Календарът е за ОТБОРА: във всеки отбор треньорът може да сложи различен
+   календар (или същия). Кешът е по адреса — един календар се тегли веднъж.
    ============================================================ */
-function calKey_(coach) { return String(coach.email || '').trim().toLowerCase(); }
+function calKey_(coach) { return String(coach.icsUrl || '').trim(); }
 function scriptOwnerEmail_() { return ''; }
 function isScriptOwner_(coach) { return false; }
 function coachCalOn_(coach) { return nb_(coach.calendarOn) && /^https?:\/\//i.test(String(coach.icsUrl || '')); }
@@ -166,12 +168,22 @@ function actCalendarSettings_(p) {
   var status = 'off';
   if (coachCalOn_(me)) status = c && c.error ? 'error' : (c && c.fetchedAt ? 'ok' : 'pending');
   return D({
-    myEmail: me.email, calendarOn: coachCalOn_(me), icsUrl: me.icsUrl ? maskUrl_(me.icsUrl) : '',
+    myEmail: me.email, teamName: t.name || '', calendarOn: coachCalOn_(me),
+    otherTeams: coachRowsByEmail_(me.email).filter(function (x) { return String(x.teamId) !== String(me.teamId); }).map(function (x) {
+      var ot = findById_('Teams', x.teamId) || {};
+      return { teamName: ot.name || 'Отбор', on: coachCalOn_(x), same: !!me.icsUrl && calKey_(x) === calKey_(me) };
+    }), icsUrl: me.icsUrl ? maskUrl_(me.icsUrl) : '',
     hasUrl: !!me.icsUrl, status: status, error: c && c.error ? c.error : null,
     lastSync: c && c.fetchedAt ? c.fetchedAt : null, eventCount: c && c.events ? c.events.length : 0,
     hideWords: String(t.calendarHide || ''), canEditKeywords: p._role === 'owner',
     coaches: activeCoaches_(p._teamId).map(function (x) { return { id: x.id, fullName: x.fullName, on: coachCalOn_(x) }; })
   });
+}
+// Всички календари на отбора са изтеглени без грешка → може да синхронизираме внесените тренировки
+function calReady_(teamId) {
+  var on = activeCoaches_(teamId).filter(coachCalOn_);
+  if (!on.length) return false;
+  return on.every(function (c) { var x = CALCACHE[calKey_(c)]; return !!(x && x.fetchedAt && !x.error && x.events); });
 }
 function maskUrl_(u) { u = String(u); return u.length > 60 ? u.slice(0, 48) + '…' + u.slice(-12) : u; }
 
@@ -184,14 +196,11 @@ function actUpdateCalendarSettings_(p) {
     if (u && !(ENV.DEV ? /^https?:\/\/[^\s]+$/i : /^https:\/\/[^\s]+$/i).test(u.replace(/^webcal:\/\//i, 'https://')))
       return E(400, 'Постави адреса, който започва с https:// (Google Calendar → Настройки → „Таен адрес във формат iCal").');
     patch.icsUrl = u.replace(/^webcal:\/\//i, 'https://');
-    if (u) patch.calendarOn = 'TRUE';
-    CAL_DIRTY[calKey_(me)] = 1;
+    if (u) { patch.calendarOn = 'TRUE'; CAL_DIRTY[patch.icsUrl] = 1; }
   }
   if (d.calendarOn !== undefined) patch.calendarOn = d.calendarOn ? 'TRUE' : 'FALSE';
-  if (Object.keys(patch).length) {
-    // Един човек → един календар във всички негови отбори
-    coachRowsByEmail_(me.email).forEach(function (c) { updateById_('Coaches', c.id, patch); });
-  }
+  // Само за ТОЗИ отбор — в другия отбор календарът може да е друг
+  if (Object.keys(patch).length) updateById_('Coaches', me.id, patch);
   if (d.hideWords !== undefined) {
     mustOwner_(p);
     var kw = String(d.hideWords || '').split(',').map(function (x) { return x.trim(); }).filter(String).slice(0, 30).join(', ');

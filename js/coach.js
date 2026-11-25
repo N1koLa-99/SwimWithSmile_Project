@@ -11,7 +11,10 @@
   const pctClass = (p) => p == null ? '' : p >= 80 ? 'good' : p >= 60 ? 'mid' : 'low';
 
   /* ===================== ДЕЦА ===================== */
-  const kidsUi = { q: '', group: '', type: '' };
+  const kidsUi = { q: '', group: '', type: '', coach: '' };
+  // „Основен треньор на всеки плувец" (Отбор → настройка) — включено ли е
+  const kidCoachOn = (boot) => !!(boot && boot.team && boot.team.kidCoaches);
+  const coachFirst = (boot, id) => { const c = (boot?.coaches || []).find(x => x.id === id); return c ? String(c.fullName || c.email || '').split(' ')[0] : ''; };
 
   route(/^\/app\/children$/, async () => {
     if (!guard()) return;
@@ -24,6 +27,7 @@
         <label class="search">${I.search}<input class="input" id="kq" type="search" placeholder="Търси по име…" value="${esc(kidsUi.q)}" autocomplete="off"></label>
         <div class="fchips" id="kt"></div>
         <div class="fchips" id="kg"></div>
+        <div class="fchips" id="kco"></div>
       </div>
       <div id="kids">${loading()}</div>`);
     $('#newChild').onclick = () => childForm();
@@ -41,7 +45,15 @@
       $('#kt').innerHTML = nAdults && nAdults < all.length ? [['', 'Всички'], ['kid', 'Деца'], ['adult', 'Възрастни']]
         .map(([v, l]) => `<button class="fchip ${kidsUi.type === v ? 'on' : ''}" data-t="${v}">${l}</button>`).join('') : '';
       $$('#kt .fchip').forEach(b => b.onclick = () => { kidsUi.type = b.dataset.t; paint(boot); });
-      const list = all.filter(k => (!q || `${k.firstName} ${k.lastName}`.toLowerCase().includes(q))
+      // Филтър по основен треньор — само ако настройката е включена
+      const kco = kidCoachOn(boot), me = (API.getUser() || {}).id;
+      if (!kco) kidsUi.coach = '';
+      $('#kco').innerHTML = kco ? [['', 'Всички треньори'], ['me', 'Моите'],
+        ...(boot.coaches || []).filter(c => c.id !== me).map(c => [c.id, String(c.fullName || c.email).split(' ')[0]]), ['-', 'Без треньор']]
+        .map(([v, l]) => `<button class="fchip ${kidsUi.coach === v ? 'on' : ''}" data-co="${esc(v)}">${esc(l)}</button>`).join('') : '';
+      $$('#kco .fchip').forEach(b => b.onclick = () => { kidsUi.coach = b.dataset.co; paint(boot); });
+      const coachOk = (k) => !kidsUi.coach || (kidsUi.coach === 'me' ? k.mainCoachId === me : kidsUi.coach === '-' ? !k.mainCoachId : k.mainCoachId === kidsUi.coach);
+      const list = all.filter(k => coachOk(k) && (!q || `${k.firstName} ${k.lastName}`.toLowerCase().includes(q))
         && (!kidsUi.group || (kidsUi.group === '-' ? !k.groupId : k.groupId === kidsUi.group))
         && (!kidsUi.type || (kidsUi.type === 'adult' ? k.isAdult : !k.isAdult)));
       $('#kidsCount').textContent = plural(all.length, 'плувец', 'плувци') + ' в отбора' + (nAdults ? ` · ${nAdults} възрастни` : '');
@@ -49,7 +61,7 @@
       if (!all.length) { host.innerHTML = emptyState(I.kids, 'Още няма плувци', 'Добави първия картон — или просто напиши име в тренировка от „График".', `<button class="btn btn-primary" style="margin-top:16px" id="emptyKid">${I.plus} Нов плувец</button>`); $('#emptyKid').onclick = () => childForm(); return; }
       if (!list.length) { host.innerHTML = emptyState(I.search, 'Няма съвпадения', 'Опитай с друго име или група.'); return; }
       const gById = Object.fromEntries(groups.map(g => [g.id, g]));
-      host.innerHTML = `<div class="kid-grid2">${list.map(k => kidCard(k, gById[k.groupId])).join('')}</div>`;
+      host.innerHTML = `<div class="kid-grid2">${list.map(k => kidCard(k, gById[k.groupId], kco ? coachFirst(boot, k.mainCoachId) : '')).join('')}</div>`;
       $$('.kc[data-id]', host).forEach(el => el.onclick = () => navigate('/app/child/' + el.dataset.id));
     };
     let t;
@@ -60,7 +72,7 @@
     try { paint(await API.refreshBoot()); } catch (e) { if (!cached) err(e); }
   });
 
-  function kidCard(k, g) {
+  function kidCard(k, g, coach = '') {
     const lvl = k.lvl || {};
     return `<button class="kc" data-id="${k.id}">
       ${avatar(k.firstName, k.lastName, 'av-lg')}
@@ -70,6 +82,7 @@
           ${k.birthDate ? `<span>${ageFrom(k.birthDate)} г.</span>` : ''}
           ${k.isAdult ? '<span class="tag tag-adult">възрастен</span>' : ''}
           ${g ? `<span class="gtag" style="--gc:${g.color}"><i></i>${esc(g.name)}</span>` : ''}
+          ${coach ? `<span class="tag tag-coach" title="Основен треньор">${I.user}${esc(coach)}</span>` : ''}
           ${k.specialNeeds ? '<span class="tag tag-sop">СОП</span>' : ''}
           ${k.absStreak >= 2 ? `<span class="tag tag-warn">${k.absStreak}× отс.</span>` : ''}
         </span>
@@ -115,6 +128,7 @@
               ${child.birthDate ? `<span class="badge">${ageFrom(child.birthDate)} години</span>` : ''}
               ${child.isAdult ? '<span class="badge">Възрастен</span>' : ''}
               ${g ? `<span class="badge gtag" style="--gc:${g.color}"><i></i>${esc(g.name)}</span>` : ''}
+              ${kidCoachOn(boot) && coachFirst(boot, child.mainCoachId) ? `<span class="badge">Треньор: ${esc(coachFirst(boot, child.mainCoachId))}</span>` : ''}
               ${child.specialNeeds ? `<span class="badge badge-sop">СОП</span>` : ''}
               ${child.level ? `<span class="badge">${esc(child.level)}</span>` : ''}
             </div>
@@ -513,6 +527,10 @@
         ${field('Тегло, кг', 'c_w', c?.weightKg, 'number', 'по желание', 'inputmode="decimal" min="8" max="250" step="0.5"')}</div>
       <div class="grid-2">${groups.length ? `<div class="field"><label for="c_grp">Група</label><select class="select" id="c_grp"><option value="">— без група —</option>${groups.map(g => `<option value="${g.id}" ${c?.groupId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<input type="hidden" id="c_grp" value="">'}
         ${field('Телефон на родителя', 'c_pp', c?.parentPhone, 'tel', 'за спешна връзка', 'inputmode="tel"')}</div>
+      ${kidCoachOn(boot) ? `<div class="field"><label for="c_coach">Основен треньор</label><select class="select" id="c_coach"><option value="">— няма —</option>${(boot.coaches || []).map(x => {
+        const sel = c ? c.mainCoachId === x.id : x.id === (API.getUser() || {}).id;
+        return `<option value="${esc(x.id)}" ${sel ? 'selected' : ''}>${esc(x.fullName || x.email)}</option>`; }).join('')}</select>
+        <span class="hint">Кой тренира този плувец. В „Днес", „График" и „Плувци" можеш да гледаш само своите.</span></div>` : ''}
       ${field('⚠ Важно за здравето', 'c_alert', c?.medicalAlert, 'text', 'вижда се навсякъде · напр. епилепсия — винаги с треньор')}
 
       <details class="more" ${filled('parentName', 'parentEmail', 'emergencyName', 'emergencyPhone') ? 'open' : ''}><summary>${I.phone} <span data-lbl="contact">Родител и спешна връзка</span></summary>
@@ -561,6 +579,7 @@
         medicalAlert: v('c_alert'), diagnosis: v('c_diag'), specialNeeds: v('c_sop'), allergiesMedical: v('c_alg'),
         medicalUntil: $('#c_med').value || null, objectiveCondition: v('c_obj'), goals: v('c_goals'), notes: v('c_notes'), calendarName: v('c_cal'),
         weightKg: v('c_w') };
+      if ($('#c_coach')) dto.mainCoachId = $('#c_coach').value || null;
       const consent = $('#c_consent').checked;
       dto.consentDate = consent ? (c?.consentDate || todayStr()) : null;
       if (!dto.firstName) return toast('Името е задължително', 'err');

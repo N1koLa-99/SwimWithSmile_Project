@@ -591,6 +591,10 @@
     $('#qSession').onclick = () => sessionForm(null, new Date());
     $('#qChild').onclick = () => S.childForm();
     $('#qAward').onclick = () => S.bulkAward();
+    // „Моите" зависи от картоните (основен треньор) → прерисуваме, когато дойдат
+    const repaint = () => { const d = API.peek('today', { date: todayStr() }); if (d && $('#todaySessions')) paintToday(d); };
+    const off = API.onBoot(repaint); S.onLeave(off);
+    if (!API.peekBoot()) API.getBoot().catch(() => {});
     await drawToday();
   });
 
@@ -602,9 +606,42 @@
   /* Днес: тренировките от сайта И събитията от Google Calendar са в един списък по час.
      Събитие от Google с разпознати деца изглежда като тренировка — ✓ / ✗ веднага;
      при първото докосване то тихо се записва в графика (без бутон „Добави"). */
+  /* ---------- Няколко отбора и „Моите" ---------- */
+  // Цвят на отбора (стабилен по id) и етикет „Локомотив" до тренировката
+  const teamChip = (id, name) => `<span class="team-chip" style="--tc:${S.hashColor('team:' + id)}">${esc(name || 'Отбор')}</span>`;
+  // Превключвател „Всички / Моите" — само ако е включен „Основен треньор на всеки плувец"
+  const MINE_LS = 'sws.todayMine';
+  const todayMine = () => { try { return localStorage.getItem(MINE_LS) === '1'; } catch { return false; } };
+  const setTodayMine = (v) => { try { localStorage.setItem(MINE_LS, v ? '1' : '0'); } catch {} };
+  function mineCtx() {
+    const boot = API.peekBoot();
+    const on = !!(boot && boot.team && boot.team.kidCoaches);
+    const me = (API.getUser() || {}).id;
+    const kc = {}; (boot?.children || []).forEach(k => kc[k.id] = k.mainCoachId);
+    // моя е: аз съм треньорът на тренировката/календара или поне едно дете е с основен треньор мен
+    const isMine = (coachId, kidIds) => coachId === me || (kidIds || []).some(id => kc[id] === me);
+    return { on, me, isMine };
+  }
+  // Тренировка от другия ми отбор → влизам в него (и отварям тренировката)
+  async function goOtherTeam(o, btn) {
+    if (btn) busy(btn, true, '');
+    try {
+      const r = await API.switchTeam(o.teamId);
+      toast(`Ти си в „${r.teamName}"`, 'ok');
+      navigate('/app/today');
+      if (o.sessionId) setTimeout(() => sessionDetail(o.sessionId, drawToday), 350);
+    } catch (e) { if (btn) busy(btn, false); err(e); }
+  }
+
   function paintToday(d) {
     const host = $('#todaySessions'); if (!host) return;
     const cal = d.calendar || [];
+    const others = d.others || [];
+    const curTeam = API.getUser() || {};
+    const mc = mineCtx(), mineOnly = mc.on && todayMine();
+    const segHtml = mc.on ? `<div class="seg-mine" role="group" aria-label="Чии тренировки">
+        <button type="button" data-mine="0" class="${mineOnly ? '' : 'on'}">Всички</button><button type="button" data-mine="1" class="${mineOnly ? 'on' : ''}">Моите</button></div>` : '';
+    const bindSeg = () => $$('[data-mine]', host).forEach(b => b.onclick = () => { setTodayMine(b.dataset.mine === '1'); paintToday(d); });
     cal.forEach(ev => _gcalById[ev.key] = ev);
     const offs = cal.filter(ev => ev.kind === 'off');
     const gev = cal.filter(ev => ev.kind !== 'off' && !ev.allDay);
@@ -615,26 +652,30 @@
         kids: (x.participants || []).map(p => ({ id: p.childId, name: p.firstName || firstName(p.childName), last: p.lastName || '', att: p.attended })) })),
       ...gev.map(x => ({ t: x.startTime || '', dur: x.durationMin || 45, g: x,
         kids: (x.children || []).map(c => ({ id: c.id, name: c.firstName || firstName(c.name), last: '', att: null })), unk: x.unknownNames || [] })),
-    ].sort((a, b) => a.t.localeCompare(b.t));
+      // моите тренировки днес в другите ми отбори
+      ...others.flatMap(o => o.items.filter(x => x.date === d.date).map(x => ({ t: x.startTime || '', dur: x.durationMin || 45,
+        o: { ...x, teamId: o.teamId, teamName: o.teamName }, kids: (x.kids || []).map(n => ({ id: '', name: n, last: '', att: null })) }))),
+    ].filter(it => !mineOnly || it.o || mc.isMine((it.s || it.g).coachId, it.kids.map(k => k.id)))
+     .sort((a, b) => a.t.localeCompare(b.t));
     let nextMarked = false;
     items.forEach(it => {
       const st = toMin(it.t), en = st + it.dur;
-      it.state = it.s && it.s.status === 'cancelled' ? 'cancelled' : nowM >= en ? 'past' : nowM >= st ? 'now' : (!nextMarked ? (nextMarked = true, 'next') : 'later');
+      it.state = (it.s && it.s.status === 'cancelled') || (it.o && it.o.cancelled) ? 'cancelled' : nowM >= en ? 'past' : nowM >= st ? 'now' : (!nextMarked ? (nextMarked = true, 'next') : 'later');
       it.in = st - nowM;
     });
-    const kidsCount = new Set(items.flatMap(it => it.kids.map(k => k.id))).size;
+    const kidsCount = new Set(items.flatMap(it => it.kids.map(k => k.id || 'o:' + k.name))).size;
     const nxt = items.find(it => it.state === 'now') || items.find(it => it.state === 'next');
     const inTxt = (m) => m <= 0 ? 'сега' : m < 60 ? `след ${m} мин` : `след ${Math.floor(m / 60)} ч${m % 60 ? ' ' + (m % 60) + ' мин' : ''}`;
     const offHtml = offs.length ? `<div class="today-off">${offs.map(ev => `<span>🌴 <b>${esc(firstName(ev.coachName))}</b> — ${esc(ev.title)}</span>`).join('')}</div>` : '';
     if (!items.length) {
-      host.innerHTML = offHtml + emptyState(I.sun, 'Днес няма тренировки', 'Нито в графика, нито в Google Calendar.',
+      host.innerHTML = segHtml + offHtml + emptyState(I.sun, mineOnly ? 'Днес нямаш свои тренировки' : 'Днес няма тренировки', mineOnly ? 'Натисни „Всички", за да видиш и колегите.' : 'Нито в графика, нито в Google Calendar.',
         `<button class="btn btn-primary" id="emptyNew" style="margin-top:16px">${I.plus} Добави тренировка</button>`);
       $('#emptyNew').onclick = () => sessionForm(null, new Date());
-      drawSide(d); return;
+      bindSeg(); drawSide(d); return;
     }
     const kidBtn = (k, it) => `<button type="button" class="tl-kid ${k.att === true ? 'yes' : k.att === false ? 'no' : ''}" data-kid="${k.id}">
         ${avatar(k.name, k.last)}<span>${esc(k.name)}</span>${k.att === true ? '<i class="tl-st">✓</i>' : k.att === false ? '<i class="tl-st">✗</i>' : ''}</button>`;
-    host.innerHTML = offHtml + `
+    host.innerHTML = segHtml + offHtml + `
       <div class="tl-sum card">
         <div><b>${items.length}</b><small>${items.length === 1 ? 'час' : 'часа'} днес</small></div>
         <div><b>${kidsCount}</b><small>${kidsCount === 1 ? 'дете' : 'деца'}</small></div>
@@ -642,19 +683,27 @@
           <em>${inTxt(nxt.in)}</em></div>` : `<div class="tl-next"><small>За днес</small><b>Всички часове минаха</b></div>`}
       </div>
       <div class="tl">${items.map((it, i) => `
-        <section class="tl-item is-${it.state}" data-i="${i}">
+        <section class="tl-item is-${it.state}${it.o ? ' is-other' : ''}" data-i="${i}" ${it.o ? `style="--tc:${S.hashColor('team:' + it.o.teamId)}"` : ''}>
           <div class="tl-time"><b>${fmtTime(it.t)}</b><small>${it.dur} мин</small>${it.state === 'now' ? '<span class="tl-now">сега</span>' : ''}</div>
           <div class="tl-body">
+          ${it.o ? `
+            <div class="tl-kids">${it.kids.length ? it.kids.map(k => `<button type="button" class="tl-kid" data-other>${avatar(k.name, '')}<span>${esc(k.name)}</span></button>`).join('')
+              : `<button type="button" class="tl-kid" data-other><span>${esc(it.o.title)}</span></button>`}</div>
+            <button type="button" class="tl-meta" data-other>
+              ${teamChip(it.o.teamId, it.o.teamName)}${it.o.gkey ? '<span class="g-badge">Google</span>' : ''}
+              <span>${it.state === 'cancelled' ? 'отменена' : 'друг отбор'}</span>
+              <span class="tl-open">Влез в отбора ${I.chevR}</span>
+            </button>` : `
             <div class="tl-kids">${it.kids.map(k => kidBtn(k, it)).join('')}
               ${(it.unk || []).map(n => `<button type="button" class="tl-kid q" data-who><i class="tl-q">?</i><span>${esc(n)}</span></button>`).join('')}
               ${!it.kids.length && !(it.unk || []).length ? `<button type="button" class="tl-kid empty" data-open>${I.plus}<span>Добави деца</span></button>` : ''}
             </div>
             <button type="button" class="tl-meta" data-open>
-              ${it.g ? '<span class="g-badge">Google</span>' : ''}
+              ${others.length ? teamChip(curTeam.teamId, curTeam.teamName) : ''}${it.g ? '<span class="g-badge">Google</span>' : ''}
               ${it.s && it.s.groupName ? `<span class="tl-grp" style="--gc:${it.s.groupColor || '#1F73E0'}">${esc(it.s.groupName)}</span>` : ''}
               <span>${esc(firstName((it.s || it.g).coachName))}${it.s && it.s.location ? ' · ' + esc(it.s.location) : ''}${it.state === 'cancelled' ? ' · отменена' : ''}</span>
               <span class="tl-open">Тренировката ${I.chevR}</span>
-            </button>
+            </button>`}
           </div>
         </section>`).join('')}</div>
       <p class="hint" style="margin-top:10px">Натисни дете — отваря се неговата тренировка (присъствие, какво плува).</p>`;
@@ -677,7 +726,9 @@
       $$('[data-kid]', sec).forEach(b => b.onclick = () => openItem(it, b.dataset.kid, b));
       $$('[data-open]', sec).forEach(b => b.onclick = () => openItem(it, null, b));
       $$('[data-who]', sec).forEach(b => b.onclick = () => gcalDetail(it.g.key, drawToday));
+      $$('[data-other]', sec).forEach(b => b.onclick = () => goOtherTeam(it.o, b));
     });
+    bindSeg();
     drawSide(d);
   }
   function todaySessionCard(s) {
@@ -776,8 +827,11 @@
     const alerts = all.filter(a => a.kind !== 'contact');
     // следващите дни: тренировки + събития от Google, по ред
     (d.upcomingCal || []).forEach(ev => _gcalById[ev.key] = ev);
-    const up = [...(d.upcoming || []).map(s => ({ k: s.sessionDate + (s.startTime || ''), s })),
-      ...(d.upcomingCal || []).map(g => ({ k: g.date + (g.startTime || ''), g }))].sort((a, b) => a.k.localeCompare(b.k)).slice(0, 10);
+    const mc = mineCtx(), mineOnly = mc.on && todayMine();
+    const otherUp = (d.others || []).flatMap(o => o.items.filter(x => x.date > d.date).map(x => ({ ...x, teamId: o.teamId, teamName: o.teamName })));
+    const up = [...(d.upcoming || []).filter(s => !mineOnly || mc.isMine(s.coachId, [])).map(s => ({ k: s.sessionDate + (s.startTime || ''), s })),
+      ...(d.upcomingCal || []).filter(g => !mineOnly || mc.isMine(g.coachId, g.childIds)).map(g => ({ k: g.date + (g.startTime || ''), g })),
+      ...otherUp.map(o => ({ k: o.date + (o.startTime || ''), o }))].sort((a, b) => a.k.localeCompare(b.k)).slice(0, 12);
     side.innerHTML = `
       ${alerts.length || noPhone.length ? `<section class="card card-pad rise side-card">
         <div class="card-section-title"><span class="ico">${I.bell}</span>Внимание</div>
@@ -790,7 +844,11 @@
       </section>` : ''}
       <section class="card card-pad rise side-card">
         <div class="card-section-title"><span class="ico">${I.cal}</span>Следващите дни</div>
-        ${up.length ? `<div class="up-list">${up.map(x => x.s ? `
+        ${up.length ? `<div class="up-list">${up.map((x, i) => x.o ? `
+          <button class="up-item up-o" data-oi="${i}" style="--gc:${S.hashColor('team:' + x.o.teamId)}">
+            <span class="up-d">${esc(fmtShort(x.o.date))}</span><span class="up-t">${fmtTime(x.o.startTime)}</span>
+            <span class="up-n">${esc(x.o.title)}${x.o.cancelled ? ' · ❌' : ''}</span>
+            ${teamChip(x.o.teamId, x.o.teamName)}</button>` : x.s ? `
           <button class="up-item" data-sid="${x.s.id}" style="--gc:${x.s.groupColor || '#1F73E0'}">
             <span class="up-d">${esc(fmtShort(x.s.sessionDate))}</span><span class="up-t">${fmtTime(x.s.startTime)}</span>
             <span class="up-n">${esc(x.s.groupName || x.s.title || 'Тренировка')}${x.s.status === 'cancelled' ? ' · ❌' : ''}</span>
@@ -804,6 +862,7 @@
       </section>`;
     $$('.up-item[data-sid]', side).forEach(b => b.onclick = () => sessionDetail(b.dataset.sid, drawToday));
     $$('.up-item[data-gk]', side).forEach(b => b.onclick = () => openGcal(b.dataset.gk, drawToday));
+    $$('.up-item[data-oi]', side).forEach(b => b.onclick = () => goOtherTeam(up[+b.dataset.oi].o, b));
   }
 
   /* ============================================================
@@ -933,8 +992,19 @@
     ];
     list = list.filter(x => !calHide.has(sKey(x)));
     calEvents = calEvents.filter(ev => !calHide.has(eKey(ev)));
-    const filterHtml = filters.length ? `<div class="cfl">${filters.map(f => `<label class="cfl-i ${calHide.has(f.k) ? 'off' : ''}" style="--fc:${f.color}">
-      <input type="checkbox" data-fk="${esc(f.k)}" ${calHide.has(f.k) ? '' : 'checked'}><i class="${f.dashed ? 'dashed' : ''}"></i><span>${esc(f.label)}</span></label>`).join('')}</div>` : '';
+    // „Само моите" (при включен основен треньор): моите тренировки + тези с мои плувци; почивките остават
+    const mc = mineCtx(), mineOnly = mc.on && todayMine();
+    if (mineOnly) {
+      list = list.filter(x => mc.isMine(x.coachId, x.kidIds));
+      calEvents = calEvents.filter(ev => ev.kind === 'off' || mc.isMine(ev.coachId, ev.childIds));
+    }
+    const mineHtml = mc.on ? `<label class="switch cfl-mine"><input type="checkbox" id="calMine" ${mineOnly ? 'checked' : ''}><span></span><span>Само моите плувци</span></label>` : '';
+    const filterHtml = mineHtml + (filters.length ? `<div class="cfl">${filters.map(f => `<label class="cfl-i ${calHide.has(f.k) ? 'off' : ''}" style="--fc:${f.color}">
+      <input type="checkbox" data-fk="${esc(f.k)}" ${calHide.has(f.k) ? '' : 'checked'}><i class="${f.dashed ? 'dashed' : ''}"></i><span>${esc(f.label)}</span></label>`).join('')}</div>` : '');
+    // бекендът връща цялата мрежа (и дните от съседните месеци); списъкът/денят/малкият календар са само за месеца
+    const inMon = (d) => d.getFullYear() === calState.y && d.getMonth() === calState.m;
+    const listAll = list;
+    list = list.filter(s => inMon(parseD(s.sessionDate)));
     const byDay = {};
     list.forEach(s => { const d = parseD(s.sessionDate).getDate(); (byDay[d] ||= []).push(s); });
     Object.values(byDay).forEach(a => a.sort((x, y) => (x.startTime || '').localeCompare(y.startTime || '')));
@@ -948,7 +1018,7 @@
         if (x.getFullYear() === calState.y && x.getMonth() === calState.m) (byDayCal[x.getDate()] ||= []).push(ev);
       }
     });
-    const known = calEvents.filter(ev => ev.childId && !ev.allDay && !(ev.unknownNames || []).length);
+    const known = calEvents.filter(ev => ev.childId && !ev.allDay && !(ev.unknownNames || []).length && inMon(parseD(ev.date)));
     const banner = known.length ? `<div class="gcal-banner"><span>${I.cal}</span><p>В Google Calendar разпознах <b>${known.length}</b> ${known.length === 1 ? 'тренировка' : 'тренировки'} с плувци от отбора (${esc([...new Set(known.flatMap(k => (k.children || []).map(c => c.firstName)))].slice(0, 4).join(', '))}${new Set(known.flatMap(k => (k.children || []).map(c => c.firstName))).size > 4 ? '…' : ''}).</p><button class="btn btn-primary btn-sm" id="gcalImportAll">${I.plus} Добави ги в графика</button></div>` : '';
 
     // На компютър филтрите и банерът са в лявата колона (като в Google Calendar), на телефон — над графика
@@ -996,19 +1066,22 @@
     /* Като в Google Calendar: всяка седмица има „ленти" (редове). Многодневните събития са една лента
        през дните, после целодневните, после тези с час. Колко ленти се виждат зависи от мащаба → „+N". */
     const items = [];
-    list.forEach(x => {
-      const d = parseD(x.sessionDate).getDate();
+    // клетка в мрежата: 0 = понеделникът преди 1-во (дните от съседните месеци също се пълнят, като в Google)
+    const g0 = new Date(calState.y, calState.m, 1 - offset), gN = weeks * 7;
+    const cellOf = (d) => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - g0) / 86400000);
+    listAll.forEach(x => {
+      const d = cellOf(parseD(x.sessionDate));
+      if (d < 0 || d >= gN) return;
       items.push({ a: d, b: d, timed: true, t: x.startTime || '', cls: x.status === 'cancelled' ? 'is-cancelled' : '',
         attrs: `data-sid="${x.id}"`, ec: sessColor(x, cc), name: x.groupName || x.title || 'Тренировка',
         tip: `${fmtTime(x.startTime)} · ${x.groupName || x.title || ''} · ${x.coachName} · ${peopleCount(x.participantCount)}` });
     });
-    const mStart = new Date(calState.y, calState.m, 1), mEnd = new Date(calState.y, calState.m, days);
     calEvents.forEach(ev => {
-      let d0 = parseD(ev.date), d1 = ev.endDate ? parseD(ev.endDate) : d0;
-      if (d1 < mStart || d0 > mEnd) return;
-      if (d0 < mStart) d0 = mStart; if (d1 > mEnd) d1 = mEnd;
+      let c0 = cellOf(parseD(ev.date)), c1 = ev.endDate ? cellOf(parseD(ev.endDate)) : c0;
+      if (c1 < 0 || c0 >= gN) return;
+      c0 = Math.max(0, c0); c1 = Math.min(gN - 1, c1);
       const off = ev.kind === 'off', timed = !ev.allDay && !off;
-      items.push({ a: d0.getDate(), b: d1.getDate(), timed, t: timed ? (ev.startTime || '') : '',
+      items.push({ a: c0, b: c1, timed, t: timed ? (ev.startTime || '') : '',
         cls: `cal-gcal ${ev.childId && !(ev.unknownNames || []).length ? 'is-known' : ''} ${off ? 'is-off' : ''}`, attrs: `data-gcal="${esc(ev.key || ev.id)}"`,
         name: off ? '🌴 ' + firstName(ev.coachName) + (ev.title && !/почив/i.test(ev.title) ? ' · ' + ev.title : '') : ((ev.unknownNames || []).length ? ev.title : ev.childName) || ev.title,
         tip: `${ev.title} · ${ev.coachName || ''}${off ? '' : ' (Google Calendar)'}${ev.childName ? ' → ' + ev.childName : ''}` });
@@ -1016,9 +1089,9 @@
     // седмиците: сегменти, подредени като в Google
     const segs = Array.from({ length: weeks }, () => []);
     items.forEach(it => {
-      for (let ci = offset + it.a - 1; ci <= offset + it.b - 1;) {
-        const w = Math.floor(ci / 7), c = ci % 7, cEnd = Math.min(6, c + (offset + it.b - 1 - ci));
-        segs[w].push({ it, c, n: cEnd - c + 1, cont: ci > offset + it.a - 1, more: cEnd < 6 && (offset + it.b - 1) > w * 7 + cEnd });
+      for (let ci = it.a; ci <= it.b;) {
+        const w = Math.floor(ci / 7), c = ci % 7, cEnd = Math.min(6, c + (it.b - ci));
+        segs[w].push({ it, c, n: cEnd - c + 1, cont: ci > it.a, more: cEnd < 6 && it.b > w * 7 + cEnd });
         ci = w * 7 + cEnd + 1;
       }
     });
@@ -1257,6 +1330,7 @@
       cb.checked ? calHide.delete(cb.dataset.fk) : calHide.add(cb.dataset.fk); saveHide();
       if (_lastCal) paintCalendar(_lastCal);
     });
+    const cm = $('#calMine'); if (cm) cm.onchange = () => { setTodayMine(cm.checked); if (_lastCal) paintCalendar(_lastCal); };
     const b = $('#gcalImportAll'); if (!b) return;
     b.onclick = () => importEvents(known, refreshCal, b);
   }
@@ -1929,10 +2003,13 @@
     const ago = st.lastSync ? Math.max(0, Math.round((Date.now() - Date.parse(st.lastSync)) / 60000)) : null;
     pane.innerHTML = `
       <div class="gc-me">
-        <div><b>Моят календар</b> ${badge}<small>${st.hasUrl ? (st.status === 'ok' ? `${st.eventCount} събития · обновен ${ago < 1 ? 'сега' : `преди ${ago} мин`}` : esc(st.myEmail)) : 'Постави тайния адрес отдолу'}</small></div>
+        <div><b>Моят календар${st.teamName && (st.otherTeams || []).length ? ` за „${esc(st.teamName)}"` : ''}</b> ${badge}<small>${st.hasUrl ? (st.status === 'ok' ? `${st.eventCount} събития · обновен ${ago < 1 ? 'сега' : `преди ${ago} мин`}` : esc(st.myEmail)) : 'Постави тайния адрес отдолу'}</small></div>
         ${st.hasUrl ? `<label class="switch"><input type="checkbox" id="gcOn" ${st.calendarOn ? 'checked' : ''}><span></span></label>` : ''}
       </div>
       ${st.error ? `<div class="note warn" style="margin-top:10px">${esc(st.error)}</div>` : ''}
+      ${(st.otherTeams || []).length ? `<div class="note" style="margin-top:10px"><div>Календарът е само за този отбор. В другите ти отбори:
+        ${st.otherTeams.map(o => `<b>${esc(o.teamName)}</b> — ${o.same ? 'същият календар' : o.on ? 'друг календар' : 'не е свързан'}`).join(' · ')}.
+        ${st.otherTeams.some(o => o.same) ? '<br><small>Със същия календар: плувец от другия отбор не се показва тук. Ново име, за което още няма картон, обаче излиза и в двата — затова е по-сигурно всеки отбор да има свой Google календар.</small>' : ''}</div></div>` : ''}
       <div class="field" style="margin-top:14px">
         <label for="gcUrl">Таен адрес във формат iCal</label>
         <div class="invite-box"><input class="input" id="gcUrl" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value="" autocomplete="off" spellcheck="false">

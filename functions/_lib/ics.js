@@ -206,9 +206,9 @@ export function parseIcs(text, from, to) {
         durationMin: allDay ? null : Math.max(15, Math.round(durMs / 60000)),
         location: e.loc || null, description: e.desc || null, allDay,
       });
-      if (out.length >= 1500) break;
+      if (out.length >= 5000) break;
     }
-    if (out.length >= 1500) break;
+    if (out.length >= 5000) break;
   }
   out.sort((a, b) => (a.date + (a.startTime || '')).localeCompare(b.date + (b.startTime || '')));
   return out;
