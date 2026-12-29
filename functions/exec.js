@@ -4,6 +4,7 @@
 // POST /exec?import=1   → еднократен пренос от Google Sheet (само при празна база)
 import { createCore } from './_lib/core.js';
 import { parseIcs } from './_lib/ics.js';
+import { hmac256 } from './_lib/util.js';
 
 const SCHEMA = createCore({ store: {}, ops: [], props: {} }).SCHEMA;
 const TABLES = Object.keys(SCHEMA);
@@ -23,6 +24,7 @@ async function ensureSchema(db) {
   stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "Props" ("k" TEXT PRIMARY KEY, "v" TEXT)'));
   stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "Meta" ("k" TEXT PRIMARY KEY, "v" TEXT)'));
   stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "CalCache" ("k" TEXT PRIMARY KEY, "fetchedAt" TEXT, "events" TEXT, "error" TEXT, "url" TEXT)'));
+  stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "CodeTries" ("k" TEXT PRIMARY KEY, "n" INTEGER NOT NULL, "until" INTEGER NOT NULL)'));
   stmts.push(db.prepare('CREATE INDEX IF NOT EXISTS "ix_part_session" ON "Participants" ("sessionId")'));
   await db.batch(stmts);
   // нови колони (при промяна на SCHEMA)
@@ -34,6 +36,36 @@ async function ensureSchema(db) {
   });
   if (add.length) { await db.batch(add); MEM.ver = null; }
   MEM.schemaOk = true;
+}
+
+/* ---------- Защита срещу налучкване на родителски кодове ----------
+   Броят се само грешните кодове от един адрес (за IPv6 — от една /64 мрежа).
+   Опитът се записва ПРЕДИ проверката, за да не минат много едновременни заявки,
+   и се връща, ако кодът е верен. Пазим хеш на адреса, не самия адрес. */
+const TRY_LIMITS = [{ id: 'q', max: 10, ms: 15 * 60 * 1000 }, { id: 'd', max: 50, ms: 24 * 3600 * 1000 }];
+function netOf(ip) {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const a = head ? head.split(':') : [], b = tail ? tail.split(':') : [];
+  const full = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
+}
+async function takeTry(db, request, pepper) {
+  const now = Date.now();
+  const who = Array.from(hmac256('try:' + netOf(request.headers.get('CF-Connecting-IP') || 'local'), pepper || 'sws')).slice(0, 12).map((x) => x.toString(16).padStart(2, '0')).join('');
+  const keys = TRY_LIMITS.map((l) => l.id + ':' + who);
+  const res = await db.batch(TRY_LIMITS.map((l, i) => db.prepare('INSERT INTO "CodeTries" (k, n, until) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN until <= ?3 THEN 1 ELSE n + 1 END, until = CASE WHEN until <= ?3 THEN ?2 ELSE until END RETURNING n, until').bind(keys[i], now + l.ms, now)));
+  let wait = 0;
+  res.forEach((r, i) => { const x = r.results[0]; if (x.n > TRY_LIMITS[i].max) wait = Math.max(wait, x.until - now); });
+  return {
+    wait,
+    giveBack: () => db.batch(keys.map((k) => db.prepare('UPDATE "CodeTries" SET n = MAX(n - 1, 0) WHERE k = ?').bind(k))),
+    cleanup: () => db.prepare('DELETE FROM "CodeTries" WHERE until <= ?').bind(now).run(),
+  };
+}
+function waitText(ms) {
+  const min = Math.ceil(ms / 60000);
+  return min <= 1 ? 'след 1 минута' : min < 60 ? 'след ' + min + ' минути' : min <= 90 ? 'след около час' : 'след около ' + Math.round(min / 60) + ' часа';
 }
 
 async function load(db) {
@@ -222,9 +254,16 @@ export async function onRequest(context) {
     }
 
     const core = createCore({ store, ops, props, env, calcache, calDirty, origin });
+    let tries = null;
+    if (action === 'parentDashboard' && /^\d{8}$/.test(String((body.payload || {}).code || '').trim())) {
+      tries = await takeTry(db, request, props.PEPPER);
+      if (tries.wait) return json({ ok: false, status: 429, message: 'Твърде много грешни опити. Опитай пак ' + waitText(tries.wait) + '.' });
+    }
     let out;
     try { out = core.handle_(body); }
     catch (e) { MEM.ver = null; return json({ ok: false, status: 500, message: 'Сървърна грешка: ' + (e && e.message ? e.message : e) }); }
+
+    if (tries) context.waitUntil((out.status === 404 ? tries.cleanup() : tries.giveBack()).catch(() => {}));
 
     if (ops.length) {
       try { await flush(db, ops, store, props, baseVer); }

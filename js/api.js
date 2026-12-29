@@ -309,6 +309,6 @@ const API = (() => {
     deleteCompetition: (id) => w('deleteCompetition', { id }),
 
     // ---- Родител (публично) ----
-    parentDashboard: (code, birthDate) => call('parentDashboard', { code, birthDate }, false),
+    parentDashboard: (code) => call('parentDashboard', { code }, false),
   };
 })();

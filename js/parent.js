@@ -13,11 +13,11 @@
     del(k) { try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch {} },
   };
   // Извиква се от формата за вход
-  S.parentLogin = async (code, birth, remember) => {
-    const data = await API.parentDashboard(code, birth);
+  S.parentLogin = async (code, remember) => {
+    const data = await API.parentDashboard(code);
     store.set(KEY_DATA, data);
-    store.set(KEY_CREDS, { code, birth }, false);
-    if (remember) store.set(KEY_CREDS, { code, birth }, true); else { try { localStorage.removeItem(KEY_CREDS); } catch {} }
+    store.set(KEY_CREDS, { code }, false);
+    if (remember) store.set(KEY_CREDS, { code }, true); else { try { localStorage.removeItem(KEY_CREDS); } catch {} }
     navigate('/parent/view');
   };
   S.parentRemembered = () => store.get(KEY_CREDS, true);
@@ -31,7 +31,7 @@
     else app.innerHTML = `<div class="aqua-bg"></div><div class="wrap wrap-parent"><div class="skel" style="height:220px;margin-top:30px"></div></div>`;
     // винаги дърпаме свежи данни във фона
     if (creds) {
-      try { data = await API.parentDashboard(creds.code, creds.birth); store.set(KEY_DATA, data); paint(data); }
+      try { data = await API.parentDashboard(creds.code); store.set(KEY_DATA, data); paint(data); }
       catch (e) {
         // Кодът е сменен или картонът е архивиран → изход. При липса на връзка пазим запомнения код.
         const gone = e.status === 404 || e.status === 400;

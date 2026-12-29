@@ -486,13 +486,13 @@
             <div class="parent-stage" data-scroll data-reveal="up" aria-hidden="true">
               <div class="stage-3d stage-parent" data-tilt="10">
                 <div class="phone phone-parent"><div class="phone-screen">${phoneParentUI()}</div><div class="phone-glare"></div></div>
-                <div class="code-card"><small>Родителски код</small><b>4821 7730</b><span>+ дата на раждане</span></div>
+                <div class="code-card"><small>Родителски код</small><b>4821 7730</b></div>
               </div>
             </div>
             <div class="split-txt">
               ${eyebrow('04', 'За родителите', true)}
               <h2 class="sec-h sec-h-light" data-reveal="words">${split('Родителите виждат\n*усмивката*, не таблицата.')}</h2>
-              <p class="sec-lead light" data-reveal="up">Всяко дете има 8-цифрен код. Родителят го въвежда с датата на раждане и вижда нивото, уменията, наградите, бележките ти и следващите тренировки. Без регистрация. По желание получава имейл при всяка награда.</p>
+              <p class="sec-lead light" data-reveal="up">Всяко дете има 8-цифрен код. Родителят го въвежда и вижда нивото, уменията, наградите, бележките ти и следващите тренировки. Без регистрация. По желание получава имейл при всяка награда.</p>
               <div class="parent-grid" data-reveal="up" style="--d:.15s">
                 <div><span>${I.eye}</span><b>Виждат</b><p>Ниво и точки, умения, награди, състезания, бележки за тях и посещенията.</p></div>
                 <div><span>${I.lock}</span><b>Не виждат</b><p>Здравните данни, вътрешните ви бележки и другите деца.</p></div>
@@ -545,7 +545,7 @@
             </div>
             <div class="faq" data-reveal="up">
               ${[
-                ['Трябва ли родителите да си правят профил?', 'Не. Всяко дете има 8-цифрен код. Родителят въвежда кода и датата на раждане на детето и вижда неговата страница. Ако кодът изтече някъде, генерираш нов с един бутон.'],
+                ['Трябва ли родителите да си правят профил?', 'Не. Всяко дете има 8-цифрен код. Родителят въвежда само кода и вижда неговата страница. Ако кодът изтече някъде, генерираш нов с един бутон.'],
                 ['Как вторият треньор влиза в отбора?', 'От страница „Отбор“ копираш линка за покана и го пращаш. Колегата го отваря, въвежда име, имейл и парола и вече е вътре. Ако вече има профил — влиза със същата парола и отборът се добавя към профила му.'],
                 ['Кой вижда данните на децата?', 'Само треньорите от твоя отбор. Всеки отбор е напълно отделен, паролите се пазят хеширани, а родителите виждат само своето дете и без здравна информация.'],
                 ['Работи ли на телефон?', 'Да. Сайтът е направен първо за телефон: таб лента долу, големи бутони и формуляри, които се отварят отдолу като в приложение. Можеш да го добавиш на началния екран.'],
@@ -695,8 +695,7 @@
           <h2>Достъп с код</h2>
           <p class="auth-lead">Виж напредъка и наградите — твоите или на детето ти.</p>
           <div class="field"><label for="p_code">Код от треньора</label>
-            <input class="input input-code" id="p_code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="• • • • • • • •" required></div>
-          <div class="field"><label for="p_birth">Дата на раждане на плувеца</label><input class="input" id="p_birth" name="birth" type="date" required></div>
+            <input class="input input-code" id="p_code" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="• • • • • • • •" required></div>
           <label class="switch"><input type="checkbox" id="p_rem" checked><span></span>Запомни ме на това устройство</label>
           <button class="btn btn-sky btn-block btn-lg" type="submit">Виж напредъка ${I.arrowR}</button>
           <p class="auth-alt">Кодът е в картона на плувеца. Поискай го от треньора.</p>
@@ -714,7 +713,7 @@
     });
     $('#p_code').oninput = (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8); };
     const rem = S.parentRemembered && S.parentRemembered();
-    if (rem) { $('#p_code').value = rem.code; $('#p_birth').value = rem.birth; }
+    if (rem) $('#p_code').value = rem.code;
 
     $('#coachForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -729,9 +728,9 @@
     $('#parentForm').onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target, btn = f.querySelector('[type=submit]');
-      if (f.code.value.length !== 8 || !f.birth.value) return toast('Въведи 8-цифрения код и датата', 'err');
+      if (f.code.value.length !== 8) return toast('Въведи 8-цифрения код', 'err');
       busy(btn, true, 'Търсене…');
-      try { await S.parentLogin(f.code.value.trim(), f.birth.value, $('#p_rem').checked); }
+      try { await S.parentLogin(f.code.value.trim(), $('#p_rem').checked); }
       catch (ex) { err(ex); busy(btn, false); }
     };
   });
