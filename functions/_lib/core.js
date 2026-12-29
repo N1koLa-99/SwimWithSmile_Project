@@ -1111,8 +1111,8 @@ function actSendParentInvite_(p) {
   var html = '<p>Здравейте' + (child.parentName ? ', ' + h_(child.parentName) : '') + '!</p>' +
     '<p>Треньорите от <b>' + h_(team.name || 'SwimWithSmile') + '</b> вече водят дневник на тренировките на <b>' +
     h_(child.firstName) + '</b>. Можете да виждате наградите, уменията и напредъка по всяко време.</p>' +
-    '<p style="font-size:18px">Код за достъп: <b style="letter-spacing:2px">' + h_(child.parentCode) + '</b><br>' +
-    '+ датата на раждане' + (nb_(child.isAdult) ? '' : ' на детето') + '.</p>' + appLinkHtml_('Отвори родителския достъп', '#/login?parent');
+    '<p style="font-size:18px">Код за достъп: <b style="letter-spacing:2px">' + h_(child.parentCode) + '</b></p>' +
+    '<p>Влиза се само с този код, затова не го споделяйте с други хора.</p>' + appLinkHtml_('Отвори родителския достъп', '#/login?parent');
   var id = enqueue_({ teamId: p._teamId, childId: child.id, kind: 'invite', toEmail: child.parentEmail,
     toName: child.parentName || '', subject: 'Достъп до дневника на ' + child.firstName, html: html });
   var sent = sendOutboxRow_(id);
@@ -2422,12 +2422,13 @@ function alertsFor_(teamId, date) {
    ============================================================ */
 function actParentDashboard_(p) {
   var code = String(p.code || '').trim();
-  var bd = nd_(p.birthDate);
-  if (!/^\d{8}$/.test(code) || !bd) return E(400, 'Въведи кода и датата на раждане.');
-  var child = readObjects_('Children').filter(function (c) {
-    return String(c.parentCode || '') === code && nd_(c.birthDate) === bd && nb_(c.isActive);
-  })[0];
-  if (!child) return E(404, 'Няма профил с този код и дата на раждане.');
+  if (!/^\d{8}$/.test(code)) return E(400, 'Въведи 8-цифрения код.');
+  var found = readObjects_('Children').filter(function (c) {
+    return String(c.parentCode || '') === code && nb_(c.isActive);
+  });
+  // Два картона с един код (напр. след ръчна редакция) → не показваме нито един
+  if (found.length !== 1) return E(404, 'Няма профил с този код. Провери го с треньора.');
+  var child = found[0];
 
   var teamId = String(child.teamId);
   var team = findById_('Teams', teamId) || {};
@@ -2444,7 +2445,7 @@ function actParentDashboard_(p) {
                coachName: (coaches[s.coachId] || {}).fullName || 'Треньор', status: nn_(s.status),
                groupName: (groups[s.groupId] || {}).name || null, location: nn_(s.location),
                attended: tri_(pt.attended), mood: nn_(pt.mood),
-               dailyProgress: nn_(pt.dailyProgress), parentNote: nn_(pt.parentNote),
+               parentNote: nn_(pt.parentNote), // dailyProgress е „за треньорите" → не се изпраща
                meters: s.id && tri_(pt.attended) === true ? metersFor_(pt.sets, sessionPool_(s)) : null,
                kcal: s.id && tri_(pt.attended) === true ? kcalFor_(pt.sets, sessionPool_(s), child) : null };
     })
@@ -2464,7 +2465,7 @@ function actParentDashboard_(p) {
   return D({
     teamName: team.name || '',
     child: {
-      firstName: child.firstName, lastName: child.lastName, birthDate: nd_(child.birthDate),
+      firstName: child.firstName, lastName: child.lastName,
       level: nn_(child.level), goals: nn_(child.goals), ageYears: nd_(child.birthDate) ? ageFromBd_(nd_(child.birthDate)) : null, isAdult: nb_(child.isAdult),
       groupName: (groups[child.groupId] || {}).name || null
     },
@@ -3405,6 +3406,19 @@ function actUpdateSets_(p) {
   });
   bulkParticipants_(sid, want, 'sets');
   return D(null);
+}
+
+/* ---------- Кодът е единственият ключ на родителя → криптографски случаен ---------- */
+function newParentCode_() {
+  var existing = {};
+  readObjects_('Children').forEach(function (c) { existing[String(c.parentCode || '')] = 1; });
+  var buf = new Uint32Array(1), max = Math.floor(4294967296 / 90000000) * 90000000;
+  for (;;) {
+    crypto.getRandomValues(buf);
+    if (buf[0] >= max) continue; // без изкривяване към по-малките числа
+    var code = String(10000000 + buf[0] % 90000000);
+    if (!existing[code]) return code;
+  }
 }
 
 /* ---------- Имейли: само в опашката; изпращат се след заявката ---------- */

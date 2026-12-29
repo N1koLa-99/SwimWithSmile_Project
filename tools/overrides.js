@@ -109,6 +109,19 @@ function actUpdateSets_(p) {
   return D(null);
 }
 
+/* ---------- Кодът е единственият ключ на родителя → криптографски случаен ---------- */
+function newParentCode_() {
+  var existing = {};
+  readObjects_('Children').forEach(function (c) { existing[String(c.parentCode || '')] = 1; });
+  var buf = new Uint32Array(1), max = Math.floor(4294967296 / 90000000) * 90000000;
+  for (;;) {
+    crypto.getRandomValues(buf);
+    if (buf[0] >= max) continue; // без изкривяване към по-малките числа
+    var code = String(10000000 + buf[0] % 90000000);
+    if (!existing[code]) return code;
+  }
+}
+
 /* ---------- Имейли: само в опашката; изпращат се след заявката ---------- */
 function sendOutboxRow_(id) { return false; }
 function processOutbox() {}

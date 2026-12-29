@@ -612,7 +612,7 @@ body.menu-open .menu-sheet nav button { translate: none; opacity: 1; }
 .foot-in { display: flex; justify-content: space-between; gap: 40px; flex-wrap: wrap; padding-top: 56px; padding-bottom: 44px; }
 .foot-brand p { margin-top: 14px; color: var(--muted); max-width: 34ch; font-size: .92rem; }
 .foot-brand .brand-name { color: var(--navy); }
-.foot-cols { display: grid; grid-template-columns: repeat(2, minmax(140px, auto)); gap: 56px; }
+.foot-cols { display: grid; grid-template-columns: repeat(2, minmax(min(140px, 38vw), auto)); gap: 56px; }
 .foot-cols > div { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .foot-cols b { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
 .foot-cols a, .foot-cols button { font-weight: 700; font-size: .94rem; color: var(--ink-2); transition: color .2s; }
@@ -891,7 +891,7 @@ body.menu-open .menu-sheet nav button { translate: none; opacity: 1; }
   .plan { padding: 30px 24px 26px; }
   .plan-price .amt { font-size: 3rem; }
   .qa-a p { padding-right: 0; }
-  .foot-cols { gap: 36px; }
+  .foot-cols { gap: 36px 24px; }
   .final { padding-left: 12px; padding-right: 12px; }
   .final-card .hero-ctas { padding: 0 8px; }
 

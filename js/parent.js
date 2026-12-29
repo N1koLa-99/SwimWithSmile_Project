@@ -13,11 +13,11 @@
     del(k) { try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch {} },
   };
   // Извиква се от формата за вход
-  S.parentLogin = async (code, birth, remember) => {
-    const data = await API.parentDashboard(code, birth);
+  S.parentLogin = async (code, remember) => {
+    const data = await API.parentDashboard(code);
     store.set(KEY_DATA, data);
-    store.set(KEY_CREDS, { code, birth }, false);
-    if (remember) store.set(KEY_CREDS, { code, birth }, true); else { try { localStorage.removeItem(KEY_CREDS); } catch {} }
+    store.set(KEY_CREDS, { code }, false);
+    if (remember) store.set(KEY_CREDS, { code }, true); else { try { localStorage.removeItem(KEY_CREDS); } catch {} }
     navigate('/parent/view');
   };
   S.parentRemembered = () => store.get(KEY_CREDS, true);
@@ -31,8 +31,13 @@
     else app.innerHTML = `<div class="aqua-bg"></div><div class="wrap wrap-parent"><div class="skel" style="height:220px;margin-top:30px"></div></div>`;
     // винаги дърпаме свежи данни във фона
     if (creds) {
-      try { data = await API.parentDashboard(creds.code, creds.birth); store.set(KEY_DATA, data); paint(data); }
-      catch (e) { if (!data) { err(e); store.del(KEY_CREDS); navigate('/login?parent'); } }
+      try { data = await API.parentDashboard(creds.code); store.set(KEY_DATA, data); paint(data); }
+      catch (e) {
+        // Кодът е сменен или картонът е архивиран → изход. При липса на връзка пазим запомнения код.
+        const gone = e.status === 404 || e.status === 400;
+        if (gone) { store.del(KEY_DATA); store.del(KEY_CREDS); }
+        if (gone || !data) { err(e); navigate('/login?parent'); }
+      }
     }
   });
 
@@ -41,7 +46,7 @@
     const skills = d.skills || [];
     const doneSkills = skills.filter(s => s.done);
     const nextSkills = skills.filter(s => !s.done).slice(0, 3);
-    const notes = (d.history || []).filter(h => h.parentNote || h.dailyProgress).slice(0, 6);
+    const notes = (d.history || []).filter(h => h.parentNote).slice(0, 6);
     const pr = d.progress, prev = d.previousProgress;
 
     const stages = {};
@@ -81,7 +86,7 @@
           <div class="card card-pad rise p-up">${d.upcoming.map(u => `<div class="p-up-i"><b>${esc(fmtDay(u.sessionDate))}</b><span>${fmtTime(u.startTime)}${u.location ? ' · ' + esc(u.location) : ''}</span></div>`).join('')}</div>` : ''}
 
         ${notes.length ? `<h2 class="p-h">От треньора</h2>
-          <div class="p-notes rise">${notes.map(n => `<div class="p-note"><small>${esc(fmtShort(n.sessionDate))} · ${esc(String(n.coachName).split(' ')[0])}${n.mood ? ' · ' + (MOOD_EMOJI[n.mood] || '') : ''}</small><p>${esc(n.parentNote || n.dailyProgress)}</p></div>`).join('')}</div>` : ''}
+          <div class="p-notes rise">${notes.map(n => `<div class="p-note"><small>${esc(fmtShort(n.sessionDate))} · ${esc(String(n.coachName).split(' ')[0])}${n.mood ? ' · ' + (MOOD_EMOJI[n.mood] || '') : ''}</small><p>${esc(n.parentNote)}</p></div>`).join('')}</div>` : ''}
 
         <h2 class="p-h">Умения <span class="badge">${doneSkills.length}/${skills.length}</span></h2>
         <div class="card card-pad rise">
