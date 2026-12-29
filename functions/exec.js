@@ -9,7 +9,8 @@ import { hmac256 } from './_lib/util.js';
 const SCHEMA = createCore({ store: {}, ops: [], props: {} }).SCHEMA;
 const TABLES = Object.keys(SCHEMA);
 const CAL_TTL = 10 * 60 * 1000;      // календарът се обновява най-много на 10 мин
-const CAL_ACTIONS = { today: 1, month: 1, calendarEvents: 1, calendarSettings: 1 };
+const CAL_ACTIONS = { today: 1, month: 1, calendarEvents: 1, calendarSettings: 1, parentDashboard: 1 };
+const PARENT_TTL = 3 * 3600 * 1000;   // по-стар календар родителят изчаква да се обнови, за да не види отменен час
 
 // Кеш в паметта на isolate-а: таблиците + версията им в D1 (Meta.ver)
 const MEM = { ver: null, tables: null, props: null, schemaOk: false };
@@ -141,14 +142,21 @@ async function loadCalCache(db) {
 }
 // Календарите, нужни за заявката: на треньорите от отбора на този токен
 // (+ за „Днес" — и моите календари от другите ми отбори). Ключът е iCal адресът.
-function teamCalCoaches(store, token, action) {
+function teamCalCoaches(store, token, action, code) {
+  // Родител: календарите на отбора на детето с този код (грешен код → никакви)
+  if (action === 'parentDashboard') {
+    const kid = (store.Children || []).filter((c) => c.parentCode === code && /^(true|1|да)$/i.test(c.isActive));
+    return kid.length === 1 ? calsOf((store.Coaches || []).filter((c) => c.teamId === kid[0].teamId)) : [];
+  }
   const id = String(token || '').slice(0, String(token || '').lastIndexOf('.'));
   const me = (store.Coaches || []).find((c) => c.id === id);
   if (!me) return [];
   const email = String(me.email || '').trim().toLowerCase();
+  return calsOf((store.Coaches || []).filter((c) => c.teamId === me.teamId || (action === 'today' && String(c.email || '').trim().toLowerCase() === email)));
+}
+function calsOf(coaches) {
   const seen = {};
-  return (store.Coaches || []).filter((c) => (c.teamId === me.teamId || (action === 'today' && String(c.email || '').trim().toLowerCase() === email))
-      && /^(true|1|да)$/i.test(c.active) && /^true$/i.test(c.calendarOn) && /^https?:\/\//i.test(c.icsUrl || ''))
+  return coaches.filter((c) => /^(true|1|да)$/i.test(c.active) && /^true$/i.test(c.calendarOn) && /^https?:\/\//i.test(c.icsUrl || ''))
     .map((c) => ({ key: String(c.icsUrl).trim(), url: String(c.icsUrl).trim() }))
     .filter((x) => x.key && !seen[x.key] && (seen[x.key] = 1));
 }
@@ -235,30 +243,38 @@ export async function onRequest(context) {
     const props = { ...MEM.props };
     const ops = [], calDirty = {};
 
+    const action = body.action;
+    const code = action === 'parentDashboard' ? String((body.payload || {}).code || '').trim() : '';
+    let tries = null;
+    if (/^\d{8}$/.test(code)) {
+      tries = await takeTry(db, request, props.PEPPER);
+      if (tries.wait) return json({ ok: false, status: 429, message: 'Твърде много грешни опити. Опитай пак ' + waitText(tries.wait) + '.' });
+    }
+
     // Календар: от кеша; ако е стар — обновяваме (fresh → веднага, иначе във фона)
     let calcache = {};
-    const action = body.action;
-    if (CAL_ACTIONS[action]) {
+    const cals = CAL_ACTIONS[action] ? teamCalCoaches(store, body.token, action, code) : [];
+    if (cals.length) {
       calcache = await loadCalCache(db);
-      const fresh = body.payload && body.payload.fresh;
-      const need = teamCalCoaches(store, body.token, action).filter((c) => {
+      const fresh = !code && body.payload && body.payload.fresh;
+      const old = (x) => code && Date.now() - Date.parse(x.fetchedAt) > PARENT_TTL;
+      const need = cals.filter((c) => {
         const x = calcache[c.key];
         return fresh || !x || x.url !== c.url || !x.fetchedAt || Date.now() - Date.parse(x.fetchedAt) > CAL_TTL;
       });
       if (need.length) {
-        const missing = need.filter((c) => fresh || !calcache[c.key] || calcache[c.key].url !== c.url);
+        const missing = need.filter((c) => fresh || !calcache[c.key] || calcache[c.key].url !== c.url || old(calcache[c.key]));
         const later = need.filter((c) => !missing.includes(c));
-        for (const c of missing) calcache[c.key] = await refreshCal(db, c.key, c.url);
+        for (const c of missing) {
+          const was = calcache[c.key], now = await refreshCal(db, c.key, c.url);
+          if (now.error && was && was.url === c.url) now.events = was.events; // няма връзка с Google → последното известно
+          calcache[c.key] = now;
+        }
         if (later.length) context.waitUntil(Promise.all(later.map((c) => refreshCal(db, c.key, c.url))).catch(() => {}));
       }
     }
 
     const core = createCore({ store, ops, props, env, calcache, calDirty, origin });
-    let tries = null;
-    if (action === 'parentDashboard' && /^\d{8}$/.test(String((body.payload || {}).code || '').trim())) {
-      tries = await takeTry(db, request, props.PEPPER);
-      if (tries.wait) return json({ ok: false, status: 429, message: 'Твърде много грешни опити. Опитай пак ' + waitText(tries.wait) + '.' });
-    }
     let out;
     try { out = core.handle_(body); }
     catch (e) { MEM.ver = null; return json({ ok: false, status: 500, message: 'Сървърна грешка: ' + (e && e.message ? e.message : e) }); }

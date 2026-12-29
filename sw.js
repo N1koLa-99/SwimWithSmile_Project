@@ -2,9 +2,9 @@
    Файловете на сайта (CSS/JS/иконки/шрифтове) се пазят локално → второто
    отваряне е моментално. Страницата (index.html) винаги се взима свежа,
    ако има интернет. Заявките към API (/exec) НЕ се кешират. */
-const CACHE = 'sws-v63';
-const CORE = ['./', 'index.html', 'css/styles.css?v=62', 'css/landing.css?v=62', 'css/app.css?v=62', 'css/mobile.css?v=62',
-  'js/api.js?v=62', 'js/app.js?v=62', 'js/coach.js?v=62', 'js/parent.js?v=62', 'js/landing.js?v=62', 'manifest.json'];
+const CACHE = 'sws-v64';
+const CORE = ['./', 'index.html', 'css/styles.css?v=63', 'css/landing.css?v=63', 'css/app.css?v=63', 'css/mobile.css?v=63',
+  'js/api.js?v=63', 'js/app.js?v=63', 'js/coach.js?v=63', 'js/parent.js?v=63', 'js/landing.js?v=63', 'manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}).then(() => self.skipWaiting()));

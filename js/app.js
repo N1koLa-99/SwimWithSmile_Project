@@ -715,7 +715,7 @@
       if (btn) busy(btn, true, '');
       try {
         const r = await API.importCalendarEvents([{ key: ev.key, date: ev.date, startTime: ev.startTime, durationMin: ev.durationMin,
-          location: ev.location, title: ev.title, childIds: ev.childIds, childId: ev.childId }]);
+          location: ev.location, title: ev.title, coachId: evCoach(ev), childIds: ev.childIds, childId: ev.childId }]);
         API.clearCache && API.clearCache();
         sessionDetail(r.items[0].sessionId, drawToday, cid);
         drawToday();
@@ -797,7 +797,7 @@
     let sid = null, pending = null;
     // първото отбелязване записва събитието като тренировка (веднъж)
     const ensure = () => sid ? Promise.resolve(sid) : (pending ||= API.importCalendarEvents([{ key: ev.key, date: ev.date, startTime: ev.startTime, durationMin: ev.durationMin,
-      location: ev.location, title: ev.title, childIds: ev.childIds || [], childId: ev.childId || null }]).then(r => { sid = r.items[0].sessionId; API.clearCache && API.clearCache(); return sid; }));
+      location: ev.location, title: ev.title, coachId: evCoach(ev), childIds: ev.childIds || [], childId: ev.childId || null }]).then(r => { sid = r.items[0].sessionId; API.clearCache && API.clearCache(); return sid; }));
     const sum = () => { const c = attCount(card); const el = $('[data-sum]', card); if (el) el.textContent = `${c.present} от ${c.total} присъстват`; };
     bindAtt(card, async (cid, v) => { const id = await ensure(); await API.upsertParticipant(id, { childId: cid, attended: v }); });
     card.addEventListener('attchange', sum);
@@ -1343,12 +1343,14 @@
         <div class="slot-time">${ev.allDay ? 'ден' : fmtTime(ev.startTime)}</div>
         <div class="slot-main"><div class="t">${ev.childName ? '✓ ' + esc(ev.childName) : esc(ev.title)}</div><div class="s">${esc(firstName(ev.coachName))} · Google Calendar${ev.childName ? ' · ' + esc(ev.title) : ''}</div></div>${I.chevR}</button>`;
 
+  // Кой води събитието: този, в чийто календар е. Ако е и в двата — който го добавя (сървърът слага него при null).
+  const evCoach = (ev) => (ev.coachNames || []).length > 1 ? null : ev.coachId || null;
   // Внася събития от Google Calendar като тренировки (с плувеца вътре)
   async function importEvents(evs, after, btn) {
     if (btn) busy(btn, true, 'Добавяне…');
     try {
       const r = await API.importCalendarEvents(evs.map(ev => ({ key: ev.key, date: ev.date, startTime: ev.startTime, durationMin: ev.durationMin,
-        location: ev.location, title: ev.title, childId: ev.childId || null, childIds: ev.childIds || (ev.childId ? [ev.childId] : []) })));
+        location: ev.location, title: ev.title, coachId: evCoach(ev), childId: ev.childId || null, childIds: ev.childIds || (ev.childId ? [ev.childId] : []) })));
       toast(r.created ? `Добавени ${r.created} в графика` : 'Вече са в графика', 'ok');
       closeModal(); (after || refreshAll)();
       return r;
@@ -1366,7 +1368,7 @@
     modal({ title: 'Тренировка', body: loading(3, 60), large: true });
     try {
       const r = await API.importCalendarEvents([{ key: ev.key, date: ev.date, startTime: ev.startTime, durationMin: ev.durationMin,
-        location: ev.location, title: ev.title, childIds: ev.childIds, childId: ev.childId }]);
+        location: ev.location, title: ev.title, coachId: evCoach(ev), childIds: ev.childIds, childId: ev.childId }]);
       ev.sessionId = r.items[0].sessionId; API.clearCache && API.clearCache();
       sessionDetail(ev.sessionId, after); after();
     } catch (e) { closeModal(); err(e); }
@@ -1941,7 +1943,7 @@
       ${p.medicalAlert ? `<div class="med-banner">${I.alert}<span>${esc(p.medicalAlert)}</span></div>` : ''}
       <div class="field"><label>Присъствие</label>${attButtons(p.attended, 'att2-lg')}</div>
       ${setsField('pn_sets', p.sets, s.poolLength, { kg: p.kg, adult: p.adult })}
-      <div class="field"><label for="pn_swam">Бележка за упражненията <span class="subtle">(по желание)</span></label><textarea class="textarea" id="pn_swam" placeholder="напр. 6×25 крака гръб, дишане настрани…">${esc(p.swamWhat || '')}</textarea>
+      <div class="field"><label for="pn_swam">Бележка за упражненията <span class="subtle">(по желание, родителят я вижда)</span></label><textarea class="textarea" id="pn_swam" placeholder="напр. 6×25 крака гръб, дишане настрани…">${esc(p.swamWhat || '')}</textarea>
         <div class="qchips" data-for="pn_swam">${['крака с дъска','звездичка','плъзгане','дишане','кроул','гръб','скокове','игри във водата'].map(x => `<button type="button">${x}</button>`).join('')}</div></div>
       <div class="field"><label>Настроение</label><div class="moodpick" id="pn_mood">${MOODS.map(m => `<button type="button" data-m="${m}" class="${p.mood === m ? 'on' : ''}" title="${m}">${MOOD_EMOJI[m]}</button>`).join('')}</div></div>
       <div class="field"><label for="pn_prog">Какво постигна днес <span class="subtle">(за треньорите)</span></label><textarea class="textarea" id="pn_prog" placeholder="Напр. първи път без коланче!">${esc(p.dailyProgress || '')}</textarea></div>

@@ -55,6 +55,28 @@
     const bar = (l, v, pv) => v == null ? '' : `<div class="prog-row"><div class="prog-top"><span>${l}${pv != null && v > pv ? ` <span class="up-arrow">${I.up}</span>` : ''}</span><span class="val">${v}%</span></div><div class="prog-track"><div class="prog-fill" data-w="${v}"></div></div></div>`;
     const medal = (p) => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '🏁';
 
+    // Тренировките: кога, кой ги води, дошъл ли е и какво е плувал
+    const UP_N = 6, HIST_N = 10;
+    const up = d.upcoming || [], hist = d.history || [];
+    const marked = hist.filter(h => typeof h.attended === 'boolean' && h.status !== 'cancelled');
+    const span = (x) => { const t = fmtTime(x.startTime); if (!t) return ''; const [hh, mm] = t.split(':').map(Number), e = hh * 60 + mm + (x.durationMin || 45);
+      return `${t} – ${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; };
+    const who = (x) => 'Води: ' + esc(x.coachName) + (x.groupName ? ' · ' + esc(x.groupName) : '');
+    const more = (n, shown) => n > shown ? `<button type="button" class="btn btn-soft btn-sm p-more">Покажи всички (${n})</button>` : '';
+    const trow = (h, hide) => {
+      const st = h.status === 'cancelled' ? ['', 'отменена'] : h.attended === true ? ['y', 'беше там'] : h.attended === false ? ['n', 'отсъства'] : ['', 'не е отбелязано'];
+      const swam = h.swam || [], sum = [h.meters ? `🏊 ${S.fmtM(h.meters)}` : '', h.kcal ? `🔥 ≈ ${h.kcal} kcal` : ''].filter(Boolean).join(' · ');
+      return `<article class="p-tr"${hide ? ' hidden' : ''}>
+        <div class="p-tr-h"><b>${esc(fmtDay(h.sessionDate))}</b><span class="p-tr-st ${st[0]}">${st[1]}</span></div>
+        <small>${span(h)}${h.startTime ? ' · ' : ''}${who(h)}${h.location ? ' · ' + esc(h.location) : ''}${h.mood ? ' · ' + (MOOD_EMOJI[h.mood] || '') : ''}</small>
+        ${swam.length ? `<ul class="p-swam">${swam.map(l => `<li><span>${esc(l.text)}</span>${l.m ? `<b>${S.fmtM(l.m)}</b>` : ''}</li>`).join('')}</ul>` : ''}
+        ${h.swamNote ? `<p>${esc(h.swamNote)}</p>` : ''}
+        ${sum ? `<div class="p-tr-sum">${sum}</div>` : ''}
+        ${h.parentNote ? `<p class="p-tr-note">✉️ ${esc(h.parentNote)}</p>` : ''}
+        ${h.attended === true && h.status !== 'cancelled' && !swam.length && !h.swamNote ? '<p class="subtle small">Треньорът не е записал какво е плувано.</p>' : ''}
+      </article>`;
+    };
+
     app.innerHTML = `
       <div class="aqua-bg"></div>
       <div class="parent-top">
@@ -82,8 +104,16 @@
           <div><b>${doneSkills.length}</b><small>умения</small></div>
         </div>
 
-        ${(d.upcoming || []).length ? `<h2 class="p-h">Следващи тренировки</h2>
-          <div class="card card-pad rise p-up">${d.upcoming.map(u => `<div class="p-up-i"><b>${esc(fmtDay(u.sessionDate))}</b><span>${fmtTime(u.startTime)}${u.location ? ' · ' + esc(u.location) : ''}</span></div>`).join('')}</div>` : ''}
+        <h2 class="p-h">Следващи тренировки${up.length ? ` <span class="badge">${up.length}</span>` : ''}</h2>
+        <div class="card card-pad rise p-up">${up.length ? up.map((u, i) => `<div class="p-up-i"${i >= UP_N ? ' hidden' : ''}><b>${u.sessionDate === S.todayStr() ? 'Днес, ' : ''}${esc(fmtDay(u.sessionDate))}</b><span>${span(u)}</span><small>${who(u)}${u.location ? ' · ' + esc(u.location) : ''}</small></div>`).join('') + more(up.length, UP_N)
+          : '<p class="subtle">Още няма записани. Попитай треньора за следващия час.</p>'}</div>
+
+        <h2 class="p-h">Минали тренировки${hist.length ? ` <span class="badge">${hist.length}</span>` : ''}</h2>
+        <div class="card card-pad rise">
+          ${hist.length ? `${marked.length ? `<div class="att-strip" aria-hidden="true">${marked.slice(0, 30).reverse().map(h => `<i class="${h.attended ? 'y' : 'n'}" title="${fmtShort(h.sessionDate)}"></i>`).join('')}</div>` : ''}
+            <div class="p-hist">${hist.map((h, i) => trow(h, i >= HIST_N)).join('')}${more(hist.length, HIST_N)}</div>`
+          : `<p class="subtle">Още няма тренировки.</p>`}
+        </div>
 
         ${notes.length ? `<h2 class="p-h">От треньора</h2>
           <div class="p-notes rise">${notes.map(n => `<div class="p-note"><small>${esc(fmtShort(n.sessionDate))} · ${esc(String(n.coachName).split(' ')[0])}${n.mood ? ' · ' + (MOOD_EMOJI[n.mood] || '') : ''}</small><p>${esc(n.parentNote)}</p></div>`).join('')}</div>` : ''}
@@ -116,14 +146,9 @@
 
         ${c.goals ? `<div class="card card-pad rise" style="margin-top:20px"><div class="info-item"><div class="k">Цели</div><div class="v">${esc(c.goals)}</div></div></div>` : ''}
 
-        <h2 class="p-h">Посещения</h2>
-        <div class="card card-pad rise">
-          ${(d.history || []).length ? `<div class="att-strip">${d.history.filter(h => h.attended !== null && h.status !== 'cancelled').slice(0, 30).reverse().map(h => `<i class="${h.attended ? 'y' : 'n'}" title="${fmtShort(h.sessionDate)}"></i>`).join('')}</div>
-            <div class="p-hist">${d.history.slice(0, 12).map(h => `<div><span>${esc(fmtShort(h.sessionDate))}</span><span class="subtle">${esc(String(h.coachName).split(' ')[0])}${h.meters ? ` · 🏊 ${S.fmtM(h.meters)}${h.kcal ? ` · 🔥 ${h.kcal}` : ''}` : ''}</span><b class="${h.status === 'cancelled' ? '' : h.attended === true ? 'y' : h.attended === false ? 'n' : ''}">${h.status === 'cancelled' ? 'отменена' : h.attended === true ? 'беше там' : h.attended === false ? 'отсъства' : '—'}</b></div>`).join('')}</div>`
-          : `<p class="subtle">Още няма тренировки.</p>`}
-        </div>
         <p class="subtle small" style="text-align:center;margin-top:26px">Здравните данни и вътрешните бележки на треньорите не се показват тук.</p>
       </div>`;
+    $$('.p-more').forEach(b => b.onclick = () => { $$('[hidden]', b.parentElement).forEach(x => { x.hidden = false; }); b.remove(); });
     $('#pOut').onclick = () => { store.del(KEY_DATA); store.del(KEY_CREDS); navigate('/login?parent'); };
     requestAnimationFrame(() => setTimeout(() => $$('.prog-fill').forEach(f => f.style.width = f.dataset.w + '%'), 60));
   }

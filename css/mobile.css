@@ -176,7 +176,8 @@
   .sd-add #allIn { grid-column: 1 / -1; }
   .sd-add .select-sm { max-width: none; width: 100%; }
   .p-up { gap: 0; }
-  .p-up-i { padding: 10px 0; border-bottom: 1px solid var(--sky-50); flex-direction: column; gap: 2px; }
+  .p-up-i { padding: 10px 0; border-bottom: 1px solid var(--sky-50); flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+  .p-up-i small { flex-basis: auto; }
   .p-up-i:last-child { border-bottom: 0; }
   .p-up-i b { font-size: .92rem; }
   .p-up-i span { font-size: .86rem; white-space: nowrap; }

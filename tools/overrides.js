@@ -198,6 +198,12 @@ function calReady_(teamId) {
   if (!on.length) return false;
   return on.every(function (c) { var x = CALCACHE[calKey_(c)]; return !!(x && x.fetchedAt && !x.error && x.events); });
 }
+/* Родителят трябва да види сменените/изтритите в Google тренировки такива, каквито са сега,
+   но неговото отваряне не бива да записва нищо: подравняваме само копието в паметта и махаме записите. */
+function alignForView_(teamId, events, fromYmd, toYmd) {
+  var n = OPS.length;
+  try { syncGcalSessions_(teamId, events, fromYmd, toYmd); } finally { OPS.length = n; }
+}
 function maskUrl_(u) { u = String(u); return u.length > 60 ? u.slice(0, 48) + '…' + u.slice(-12) : u; }
 
 function actUpdateCalendarSettings_(p) {

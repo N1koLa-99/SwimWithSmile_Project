@@ -405,12 +405,26 @@ button.sk:hover { border-color: var(--brand-light); background: #fff; }
 .p-note { padding: 14px 16px; border-radius: 18px; background: #fff; box-shadow: var(--shadow-sm); border-left: 4px solid var(--aqua-2); }
 .p-note small { color: var(--muted); font-weight: 700; }
 .p-note p { margin-top: 4px; font-weight: 600; color: var(--ink); }
+.p-up-i small { flex-basis: 100%; color: var(--muted); font-weight: 700; }
+.p-up-i[hidden], .p-tr[hidden] { display: none; }
+.p-more { justify-self: center; margin-top: 12px; }
 .p-hist { display: grid; }
-.p-hist div { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--sky-50); font-size: .9rem; }
-.p-hist div:last-child { border-bottom: 0; }
-.p-hist b { font-size: .8rem; }
-.p-hist b.y { color: #047857; }
-.p-hist b.n { color: #BE123C; }
+.p-tr { padding: 14px 0; border-bottom: 1px solid var(--sky-100); min-width: 0; }
+.p-tr:first-child { padding-top: 0; }
+.p-tr:last-child { border-bottom: 0; padding-bottom: 0; }
+.p-tr-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.p-tr-h b { color: var(--navy); }
+.p-tr-st { flex-shrink: 0; font-size: .8rem; font-weight: 800; color: var(--muted); }
+.p-tr-st.y { color: #047857; }
+.p-tr-st.n { color: #BE123C; }
+.p-tr > small { color: var(--muted); font-weight: 700; }
+.p-tr p { margin-top: 8px; overflow-wrap: anywhere; }
+.p-tr-note { font-weight: 600; }
+.p-swam { list-style: none; margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; background: var(--sky-50); display: grid; gap: 6px; }
+.p-swam li { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; color: var(--ink); }
+.p-swam li span { min-width: 0; overflow-wrap: anywhere; }
+.p-swam li b { flex-shrink: 0; color: var(--navy); }
+.p-tr-sum { margin-top: 8px; font-weight: 700; color: var(--ink-2); font-size: .9rem; }
 @media (max-width: 560px) {
   .p-hero { flex-direction: column; text-align: center; padding: 22px 18px; }
   .p-hero-lvl { width: 92px; height: 92px; }
