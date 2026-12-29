@@ -2444,7 +2444,7 @@ function actParentDashboard_(p) {
                coachName: (coaches[s.coachId] || {}).fullName || 'Треньор', status: nn_(s.status),
                groupName: (groups[s.groupId] || {}).name || null, location: nn_(s.location),
                attended: tri_(pt.attended), mood: nn_(pt.mood),
-               dailyProgress: nn_(pt.dailyProgress), parentNote: nn_(pt.parentNote),
+               parentNote: nn_(pt.parentNote), // dailyProgress е „за треньорите" → не се изпраща
                meters: s.id && tri_(pt.attended) === true ? metersFor_(pt.sets, sessionPool_(s)) : null,
                kcal: s.id && tri_(pt.attended) === true ? kcalFor_(pt.sets, sessionPool_(s), child) : null };
     })

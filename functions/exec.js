@@ -49,7 +49,7 @@ async function load(db) {
 }
 
 // Записите от заявката → D1 (на порции, всяка порция е транзакция)
-async function flush(db, ops, store, props) {
+async function flush(db, ops, store, props, baseVer) {
   if (!ops.length) return;
   const st = [];
   for (const o of ops) {
@@ -70,8 +70,15 @@ async function flush(db, ops, store, props) {
   }
   const ver = String(Date.now()) + Math.floor(Math.random() * 1e6);
   st.push(db.prepare('INSERT OR REPLACE INTO "Meta" (k, v) VALUES (\'ver\', ?)').bind(ver));
-  for (let i = 0; i < st.length; i += 400) await db.batch(st.slice(i, i + 400));
-  // паметта вече отговаря на базата
+  // Версията в базата точно преди нашия запис (в същата транзакция)
+  st.unshift(db.prepare('SELECT v FROM "Meta" WHERE k = \'ver\''));
+  let prev = null;
+  for (let i = 0; i < st.length; i += 400) {
+    const res = await db.batch(st.slice(i, i + 400));
+    if (i === 0) { const row = (res[0].results || [])[0]; prev = row ? row.v : '0'; }
+  }
+  // Друга заявка е записала междувременно → нашето копие е непълно, следващата заявка чете наново от базата
+  if (st.length > 400 || prev !== baseVer) { MEM.ver = null; return; }
   MEM.tables = store; MEM.props = props; MEM.ver = ver;
 }
 
@@ -159,7 +166,7 @@ async function doImport(env, db, body) {
     if (!store.Skills.some((s) => s.teamId === t.id)) core.seedSkills_(t.id);
     if (!t.icsKey) core.updateById_('Teams', t.id, { icsKey: core.newKey_() });
   });
-  await flush(db, ops, store, p);
+  await flush(db, ops, store, p, MEM.ver);
   const counts = {}; TABLES.forEach((t) => { counts[t] = (MEM.tables[t] || []).length; });
   return json({ ok: true, data: { imported: counts } });
 }
@@ -191,6 +198,7 @@ export async function onRequest(context) {
     if (url.searchParams.has('import')) return await doImport(env, db, body);
 
     await load(db);
+    const baseVer = MEM.ver;
     const store = {}; TABLES.forEach((t) => { store[t] = MEM.tables[t].slice(); });
     const props = { ...MEM.props };
     const ops = [], calDirty = {};
@@ -219,7 +227,7 @@ export async function onRequest(context) {
     catch (e) { MEM.ver = null; return json({ ok: false, status: 500, message: 'Сървърна грешка: ' + (e && e.message ? e.message : e) }); }
 
     if (ops.length) {
-      try { await flush(db, ops, store, props); }
+      try { await flush(db, ops, store, props, baseVer); }
       catch (e) { MEM.ver = null; return json({ ok: false, status: 503, message: 'Не успях да запиша — опитай пак. (' + (e.message || e) + ')' }); }
       if (ops.some((o) => o.table === 'Outbox' && o.op === 'insert')) context.waitUntil(sendOutbox(env, db).catch(() => {}));
     }
