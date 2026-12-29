@@ -2,14 +2,13 @@
    SwimWithSmile — API клиент
    ------------------------------------------------------------
    Бекендът е Cloudflare Pages Function (functions/exec.js) + D1 база.
-   Сайтът и API-то са на един адрес: /exec. При локална разработка
-   (Live Server на 127.0.0.1) се ползва онлайн версията — PROD_ORIGIN.
+   Сайтът и API-то са на един адрес: /exec. На твоя компютър винаги се
+   ползва локалната база (порт 8788), никога живият сайт — и с Live Server.
    ============================================================ */
 
 const API = (() => {
-  const PROD_ORIGIN = 'https://swim-with-smile.pages.dev';
-  const LOCAL = /^(127\.0\.0\.1|localhost|0\.0\.0\.0|192\.168\.)/.test(location.hostname) && location.port !== '8788';
-  const DEFAULT_BASE = (LOCAL || location.protocol === 'file:' ? PROD_ORIGIN : location.origin) + '/exec';
+  const LOCAL = /^(127\.0\.0\.1|localhost|0\.0\.0\.0|192\.168\.|10\.|\[::1\])/.test(location.hostname) || location.protocol === 'file:';
+  const DEFAULT_BASE = (LOCAL && location.port !== '8788' ? `http://${location.hostname || 'localhost'}:8788` : location.origin) + '/exec';
 
   const LS_BASE  = 'sws.apiBase';
   const LS_TOKEN = 'sws.token';
@@ -28,7 +27,7 @@ const API = (() => {
 
   // Старият адрес на Google Apps Script вече не се ползва
   if (/script\.google(usercontent)?\.com/.test(ls.get(LS_BASE) || '')) ls.del(LS_BASE);
-  const getBase = () => ls.get(LS_BASE) || DEFAULT_BASE;
+  const getBase = () => (!LOCAL && ls.get(LS_BASE)) || DEFAULT_BASE;
   const setBase = (v) => ls.set(LS_BASE, String(v).replace(/\/+$/, ''));
 
   const getToken = () => ls.get(LS_TOKEN);
@@ -61,6 +60,7 @@ const API = (() => {
         body: JSON.stringify(body)
       });
     } catch (e) {
+      if (LOCAL) throw new ApiError(0, 'Локалният сървър не е пуснат. Във VS Code: Terminal → Run Task → SwimWithSmile локално.');
       throw new ApiError(0, navigator.onLine === false ? 'Няма интернет. Опитай пак, когато имаш връзка.' : 'Няма връзка със сървъра. Опитай пак.');
     }
 
@@ -181,7 +181,7 @@ const API = (() => {
   async function getBoot() { if (boot) { refreshBoot().catch(() => {}); return boot; } return refreshBoot(); }
 
   // Записи, след които трябва да обновим bootstrap
-  const BOOT_WRITES = /^(createChild|createSession|addPeopleToSession|updateChild|deleteChild|createGroup|updateGroup|deleteGroup|createSkill|updateSkill|deleteSkill|createAchievement|updateAchievement|deleteAchievement|award|toggleSkill|markAttendance|upsertParticipant|createCompetition|removeAward|deleteCompetition|removeCoach|joinTeam|linkCalendarName)$/;
+  const BOOT_WRITES = /^(createChild|createSession|addPeopleToSession|updateChild|deleteChild|createGroup|updateGroup|deleteGroup|createSkill|updateSkill|deleteSkill|createAchievement|updateAchievement|deleteAchievement|award|awardSkill|toggleSkill|createPrize|samplePrizes|updatePrize|publishPrizes|deletePrize|givePrize|undoPrize|markAttendance|upsertParticipant|createCompetition|removeAward|deleteCompetition|removeCoach|joinTeam|linkCalendarName)$/;
   async function w(action, payload) {
     writeSeq++;
     const r = await call(action, payload);
@@ -297,7 +297,18 @@ const API = (() => {
     award: (dto) => w('award', { data: dto }),
     removeAward: (id) => w('removeAward', { id }),
 
+    // ---- Награди за ниво или точки ----
+    prizes: () => call('prizes'),
+    createPrize: (dto) => w('createPrize', { data: dto }),
+    samplePrizes: () => w('samplePrizes', {}),
+    updatePrize: (id, dto) => w('updatePrize', { id, data: dto }),
+    publishPrizes: () => w('publishPrizes', {}),
+    deletePrize: (id) => w('deletePrize', { id }),
+    givePrize: (childId, prizeId) => w('givePrize', { data: { childId, prizeId } }),
+    undoPrize: (childId, prizeId) => w('undoPrize', { data: { childId, prizeId } }),
+
     // ---- Умения ----
+    awardSkill: (dto) => w('awardSkill', { data: dto }),
     skills: () => swr('skills'),
     createSkill: (dto) => w('createSkill', { data: dto }),
     updateSkill: (id, dto) => w('updateSkill', { id, data: dto }),

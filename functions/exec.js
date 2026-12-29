@@ -171,7 +171,7 @@ async function sendOutbox(env, db) {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ sender: { name: env.BREVO_NAME || 'SwimWithSmile', email: env.BREVO_SENDER }, to: [{ email: row.toEmail, name: row.toName || undefined }], subject: row.subject,
-          htmlContent: '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0B2545;line-height:1.5"><div style="background:linear-gradient(135deg,#46D6F7,#1F5FD6);color:#fff;padding:18px 22px;border-radius:16px 16px 0 0;font-weight:800;font-size:18px">🌊 SwimWithSmile</div><div style="background:#fff;border:1px solid #E3ECFA;border-top:0;padding:22px;border-radius:0 0 16px 16px">' + row.html + '</div></div>' }),
+          htmlContent: '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0B2545;line-height:1.5"><div style="background:linear-gradient(135deg,#46D6F7,#1F5FD6);color:#fff;padding:18px 22px;border-radius:16px 16px 0 0;font-weight:800;font-size:18px">SwimWithSmile</div><div style="background:#fff;border:1px solid #E3ECFA;border-top:0;padding:22px;border-radius:0 0 16px 16px">' + row.html + '</div></div>' }),
       });
       if (!res.ok) { status = 'error'; error = 'HTTP ' + res.status; }
     } catch (e) { status = 'error'; error = String(e.message || e).slice(0, 200); }

@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SwimWithSmile локално",
+      "detail": "Сайтът на http://localhost:8788 с отделна база и измислени деца",
+      "type": "shell",
+      "command": "node tools/lokalno.mjs",
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "SwimWithSmile локално (с нови примерни данни)",
+      "type": "shell",
+      "command": "node tools/lokalno.mjs --nanovo",
+      "presentation": { "reveal": "always", "panel": "dedicated", "focus": true },
+      "problemMatcher": []
+    }
+  ]
+}

@@ -4,7 +4,7 @@
    ============================================================ */
 (() => {
   const S = window.__SWS;
-  const { app, route, navigate, toast, err, esc, $, $$, fmtDate, fmtShort, fmtTime, fmtDay, I, MOOD_EMOJI, logoMark } = S;
+  const { app, route, navigate, toast, err, esc, $, $$, fmtDate, fmtShort, fmtTime, fmtDay, I, MOOD_EMOJI, logoMark, ico, emblem, prizePic } = S;
 
   const KEY_DATA = 'sws.parent', KEY_CREDS = 'sws.parentCreds';
   const store = {
@@ -96,8 +96,18 @@
     const doneN = skills.filter(s => s.done).length;
 
     const bar = (l, v, pv) => v == null ? '' : `<div class="prog-row"><div class="prog-top"><span>${l}${pv != null && v > pv ? ` <span class="up-arrow">${I.up}</span>` : ''}</span><span class="val">${v}%</span></div><div class="prog-track"><div class="prog-fill" data-w="${v}"></div></div></div>`;
-    const medal = (p) => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '🏁';
+    const medal = (p) => p >= 1 && p <= 3 ? `<span class="mdl mdl-${p}" role="img" aria-label="${p} място">${ico('podium')}</span>` : ico('finish');
     const sec = (title, side, body) => `<section class="pv-sec"><header><h2>${title}</h2>${side ? `<span>${side}</span>` : ''}</header>${body}</section>`;
+    // Награди: най-отпред е следващата, после спечелените, накрая по-далечните
+    const pts = st.points || 0, prizes = d.prizes || [], levels = d.levels || [];
+    const won = prizes.filter(z => z.given || z.reached), ahead = prizes.filter(z => !z.given && !z.reached), goal = ahead[0];
+    const needTxt = (z) => { const l = z.levelNo && levels[z.levelNo - 1]; return l ? `ниво ${esc(l.name)}` : `${z.need} точки`; };
+    const prizeSec = !prizes.length ? '' : sec('Награди', won.length ? `${won.length} от ${prizes.length}` : '', `<div class="pv-card">
+      ${goal ? `<div class="pv-goal">${prizePic(goal, 'big')}<div class="pv-main"><em>Следваща награда</em><b>${esc(goal.name)}</b>
+        <span class="lvl-bar lvl-bar-lg" role="img" aria-label="${pts} от ${goal.need} точки"><i style="width:${Math.min(100, Math.round(pts / goal.need * 100))}%"></i></span>
+        <small>Още ${goal.need - pts} ${goal.need - pts === 1 ? 'точка' : 'точки'}${goal.levelNo ? ` до ${needTxt(goal)}` : ''}</small></div></div>` : ''}
+      ${won.length || ahead.length > 1 ? `<ul class="pv-prizes">${[...won, ...ahead.slice(1)].map(z => `<li class="${z.given || z.reached ? 'won' : ''}">${prizePic(z)}<span class="pv-main"><b>${esc(z.name)}</b><small>${z.given ? `Получена на ${fmtDate(z.givenDate)}` : z.reached ? 'Спечелена! Треньорът ще я връчи.' : `При ${needTxt(z)}`}</small></span>${z.given ? `<span class="pv-ok" role="img" aria-label="Получена">${I.check}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    </div>`);
     // нивото като въже на коридор — 16 шамандури
     const rope = Array.from({ length: 16 }, (_, i) => `<i class="${i < Math.ceil((lvl.progress || 0) / 100 * 16) ? 'on' : ''}"></i>`).join('');
 
@@ -110,7 +120,7 @@
               <button class="btn btn-glass btn-sm" id="pOut" aria-label="Изход">${I.logout}<span>Изход</span></button>
             </div>
             <div class="pv-who">
-              <span class="pv-lvl" aria-hidden="true">${lvl.icon || '💧'}</span>
+              ${emblem(lvl.icon, 'lvm-xl')}
               <div>
                 <h1>${esc(c.firstName)} ${esc(c.lastName || '')}</h1>
                 <p>${[c.ageYears != null ? c.ageYears + ' години' : '', c.groupName ? esc(c.groupName) : ''].filter(Boolean).join(' · ')}</p>
@@ -144,13 +154,15 @@
             <div class="pv-col">
               ${notes.length ? sec('От треньора', '', notes.map(n => `<blockquote class="pv-card pv-quote"><p>${esc(n.parentNote)}</p><cite>${esc(n.coachName)}, ${esc(fmtShort(n.sessionDate))}</cite></blockquote>`).join('')) : ''}
 
+              ${prizeSec}
+
               ${skills.length ? sec('Умения', `${doneN} от ${skills.length}`, `<div class="pv-card pv-list">${Object.keys(stages).sort().map(k => { const g = stages[k], n = g.items.filter(s => s.done).length;
                 return fold('pv-stage', `<span class="pv-main"><b>${esc(g.name)}</b><span class="pv-seg" aria-hidden="true">${g.items.map(s => `<i class="${s.done ? 'on' : ''}"></i>`).join('')}</span></span><span class="pv-end"><small>${n} от ${g.items.length}</small></span>`,
-                  `<ul class="pv-skills">${g.items.map(s => `<li class="${s.done ? 'on' : ''}"><span class="pv-tick">${s.done ? I.check : ''}</span><span>${esc(s.name)}</span>${s.done && s.achievedDate ? `<small>${fmtShort(s.achievedDate).split(' ')[1]}</small>` : ''}</li>`).join('')}</ul>`); }).join('')}</div>`) : ''}
+                  `<ul class="pv-skills">${g.items.map(s => `<li class="${s.done ? 'on' : ''}"><span class="pv-ski">${ico(s.icon, s.name)}</span><span>${esc(s.name)}</span>${s.done ? `<small class="pv-got">${s.achievedDate ? fmtShort(s.achievedDate).split(' ')[1] : ''}${I.check}</small>` : `<small>+${s.points} т.</small>`}</li>`).join('')}</ul>`); }).join('')}</div>`) : ''}
 
-              ${(d.achievements || []).length ? sec('Награди', `${d.achievements.length}`, `<div class="pv-stack">${d.achievements.map(a => `
-                <div class="ach"><div class="ach-ico">${a.icon || '🏅'}</div>
-                  <div class="ach-main"><div class="n">${esc(a.name)}</div>${a.reward ? `<div class="r">Награда: ${esc(a.reward)}</div>` : ''}${a.note ? `<div class="subtle small">${esc(a.note)}</div>` : ''}</div>
+              ${(d.achievements || []).length ? sec('Отличия', `${d.achievements.length}`, `<div class="pv-stack">${d.achievements.map(a => `
+                <div class="ach"><div class="ach-ico">${ico(a.icon, a.name, 'medal')}</div>
+                  <div class="ach-main"><div class="n">${esc(a.name)}</div>${a.reward ? `<div class="r">${esc(a.reward)}</div>` : ''}${a.note ? `<div class="subtle small">${esc(a.note)}</div>` : ''}</div>
                   <div class="ach-date">${fmtDate(a.awardedDate)}</div></div>`).join('')}</div>`) : ''}
 
               ${(d.competitions || []).length ? sec('Състезания', `${d.competitions.length}`, `<div class="pv-stack">${d.competitions.map(k => `
