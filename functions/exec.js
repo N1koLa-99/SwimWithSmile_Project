@@ -4,11 +4,13 @@
 // POST /exec?import=1   → еднократен пренос от Google Sheet (само при празна база)
 import { createCore } from './_lib/core.js';
 import { parseIcs } from './_lib/ics.js';
+import { hmac256 } from './_lib/util.js';
 
 const SCHEMA = createCore({ store: {}, ops: [], props: {} }).SCHEMA;
 const TABLES = Object.keys(SCHEMA);
 const CAL_TTL = 10 * 60 * 1000;      // календарът се обновява най-много на 10 мин
-const CAL_ACTIONS = { today: 1, month: 1, calendarEvents: 1, calendarSettings: 1 };
+const CAL_ACTIONS = { today: 1, month: 1, calendarEvents: 1, calendarSettings: 1, parentDashboard: 1 };
+const PARENT_TTL = 3 * 3600 * 1000;   // по-стар календар родителят изчаква да се обнови, за да не види отменен час
 
 // Кеш в паметта на isolate-а: таблиците + версията им в D1 (Meta.ver)
 const MEM = { ver: null, tables: null, props: null, schemaOk: false };
@@ -23,6 +25,7 @@ async function ensureSchema(db) {
   stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "Props" ("k" TEXT PRIMARY KEY, "v" TEXT)'));
   stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "Meta" ("k" TEXT PRIMARY KEY, "v" TEXT)'));
   stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "CalCache" ("k" TEXT PRIMARY KEY, "fetchedAt" TEXT, "events" TEXT, "error" TEXT, "url" TEXT)'));
+  stmts.push(db.prepare('CREATE TABLE IF NOT EXISTS "CodeTries" ("k" TEXT PRIMARY KEY, "n" INTEGER NOT NULL, "until" INTEGER NOT NULL)'));
   stmts.push(db.prepare('CREATE INDEX IF NOT EXISTS "ix_part_session" ON "Participants" ("sessionId")'));
   await db.batch(stmts);
   // нови колони (при промяна на SCHEMA)
@@ -34,6 +37,36 @@ async function ensureSchema(db) {
   });
   if (add.length) { await db.batch(add); MEM.ver = null; }
   MEM.schemaOk = true;
+}
+
+/* ---------- Защита срещу налучкване на родителски кодове ----------
+   Броят се само грешните кодове от един адрес (за IPv6 — от една /64 мрежа).
+   Опитът се записва ПРЕДИ проверката, за да не минат много едновременни заявки,
+   и се връща, ако кодът е верен. Пазим хеш на адреса, не самия адрес. */
+const TRY_LIMITS = [{ id: 'q', max: 10, ms: 15 * 60 * 1000 }, { id: 'd', max: 50, ms: 24 * 3600 * 1000 }];
+function netOf(ip) {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const a = head ? head.split(':') : [], b = tail ? tail.split(':') : [];
+  const full = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
+}
+async function takeTry(db, request, pepper) {
+  const now = Date.now();
+  const who = Array.from(hmac256('try:' + netOf(request.headers.get('CF-Connecting-IP') || 'local'), pepper || 'sws')).slice(0, 12).map((x) => x.toString(16).padStart(2, '0')).join('');
+  const keys = TRY_LIMITS.map((l) => l.id + ':' + who);
+  const res = await db.batch(TRY_LIMITS.map((l, i) => db.prepare('INSERT INTO "CodeTries" (k, n, until) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN until <= ?3 THEN 1 ELSE n + 1 END, until = CASE WHEN until <= ?3 THEN ?2 ELSE until END RETURNING n, until').bind(keys[i], now + l.ms, now)));
+  let wait = 0;
+  res.forEach((r, i) => { const x = r.results[0]; if (x.n > TRY_LIMITS[i].max) wait = Math.max(wait, x.until - now); });
+  return {
+    wait,
+    giveBack: () => db.batch(keys.map((k) => db.prepare('UPDATE "CodeTries" SET n = MAX(n - 1, 0) WHERE k = ?').bind(k))),
+    cleanup: () => db.prepare('DELETE FROM "CodeTries" WHERE until <= ?').bind(now).run(),
+  };
+}
+function waitText(ms) {
+  const min = Math.ceil(ms / 60000);
+  return min <= 1 ? 'след 1 минута' : min < 60 ? 'след ' + min + ' минути' : min <= 90 ? 'след около час' : 'след около ' + Math.round(min / 60) + ' часа';
 }
 
 async function load(db) {
@@ -49,7 +82,7 @@ async function load(db) {
 }
 
 // Записите от заявката → D1 (на порции, всяка порция е транзакция)
-async function flush(db, ops, store, props) {
+async function flush(db, ops, store, props, baseVer) {
   if (!ops.length) return;
   const st = [];
   for (const o of ops) {
@@ -70,8 +103,15 @@ async function flush(db, ops, store, props) {
   }
   const ver = String(Date.now()) + Math.floor(Math.random() * 1e6);
   st.push(db.prepare('INSERT OR REPLACE INTO "Meta" (k, v) VALUES (\'ver\', ?)').bind(ver));
-  for (let i = 0; i < st.length; i += 400) await db.batch(st.slice(i, i + 400));
-  // паметта вече отговаря на базата
+  // Версията в базата точно преди нашия запис (в същата транзакция)
+  st.unshift(db.prepare('SELECT v FROM "Meta" WHERE k = \'ver\''));
+  let prev = null;
+  for (let i = 0; i < st.length; i += 400) {
+    const res = await db.batch(st.slice(i, i + 400));
+    if (i === 0) { const row = (res[0].results || [])[0]; prev = row ? row.v : '0'; }
+  }
+  // Друга заявка е записала междувременно → нашето копие е непълно, следващата заявка чете наново от базата
+  if (st.length > 400 || prev !== baseVer) { MEM.ver = null; return; }
   MEM.tables = store; MEM.props = props; MEM.ver = ver;
 }
 
@@ -102,14 +142,21 @@ async function loadCalCache(db) {
 }
 // Календарите, нужни за заявката: на треньорите от отбора на този токен
 // (+ за „Днес" — и моите календари от другите ми отбори). Ключът е iCal адресът.
-function teamCalCoaches(store, token, action) {
+function teamCalCoaches(store, token, action, code) {
+  // Родител: календарите на отбора на детето с този код (грешен код → никакви)
+  if (action === 'parentDashboard') {
+    const kid = (store.Children || []).filter((c) => c.parentCode === code && /^(true|1|да)$/i.test(c.isActive));
+    return kid.length === 1 ? calsOf((store.Coaches || []).filter((c) => c.teamId === kid[0].teamId)) : [];
+  }
   const id = String(token || '').slice(0, String(token || '').lastIndexOf('.'));
   const me = (store.Coaches || []).find((c) => c.id === id);
   if (!me) return [];
   const email = String(me.email || '').trim().toLowerCase();
+  return calsOf((store.Coaches || []).filter((c) => c.teamId === me.teamId || (action === 'today' && String(c.email || '').trim().toLowerCase() === email)));
+}
+function calsOf(coaches) {
   const seen = {};
-  return (store.Coaches || []).filter((c) => (c.teamId === me.teamId || (action === 'today' && String(c.email || '').trim().toLowerCase() === email))
-      && /^(true|1|да)$/i.test(c.active) && /^true$/i.test(c.calendarOn) && /^https?:\/\//i.test(c.icsUrl || ''))
+  return coaches.filter((c) => /^(true|1|да)$/i.test(c.active) && /^true$/i.test(c.calendarOn) && /^https?:\/\//i.test(c.icsUrl || ''))
     .map((c) => ({ key: String(c.icsUrl).trim(), url: String(c.icsUrl).trim() }))
     .filter((x) => x.key && !seen[x.key] && (seen[x.key] = 1));
 }
@@ -159,7 +206,7 @@ async function doImport(env, db, body) {
     if (!store.Skills.some((s) => s.teamId === t.id)) core.seedSkills_(t.id);
     if (!t.icsKey) core.updateById_('Teams', t.id, { icsKey: core.newKey_() });
   });
-  await flush(db, ops, store, p);
+  await flush(db, ops, store, p, MEM.ver);
   const counts = {}; TABLES.forEach((t) => { counts[t] = (MEM.tables[t] || []).length; });
   return json({ ok: true, data: { imported: counts } });
 }
@@ -191,24 +238,38 @@ export async function onRequest(context) {
     if (url.searchParams.has('import')) return await doImport(env, db, body);
 
     await load(db);
+    const baseVer = MEM.ver;
     const store = {}; TABLES.forEach((t) => { store[t] = MEM.tables[t].slice(); });
     const props = { ...MEM.props };
     const ops = [], calDirty = {};
 
+    const action = body.action;
+    const code = action === 'parentDashboard' ? String((body.payload || {}).code || '').trim() : '';
+    let tries = null;
+    if (/^\d{8}$/.test(code)) {
+      tries = await takeTry(db, request, props.PEPPER);
+      if (tries.wait) return json({ ok: false, status: 429, message: 'Твърде много грешни опити. Опитай пак ' + waitText(tries.wait) + '.' });
+    }
+
     // Календар: от кеша; ако е стар — обновяваме (fresh → веднага, иначе във фона)
     let calcache = {};
-    const action = body.action;
-    if (CAL_ACTIONS[action]) {
+    const cals = CAL_ACTIONS[action] ? teamCalCoaches(store, body.token, action, code) : [];
+    if (cals.length) {
       calcache = await loadCalCache(db);
-      const fresh = body.payload && body.payload.fresh;
-      const need = teamCalCoaches(store, body.token, action).filter((c) => {
+      const fresh = !code && body.payload && body.payload.fresh;
+      const old = (x) => code && Date.now() - Date.parse(x.fetchedAt) > PARENT_TTL;
+      const need = cals.filter((c) => {
         const x = calcache[c.key];
         return fresh || !x || x.url !== c.url || !x.fetchedAt || Date.now() - Date.parse(x.fetchedAt) > CAL_TTL;
       });
       if (need.length) {
-        const missing = need.filter((c) => fresh || !calcache[c.key] || calcache[c.key].url !== c.url);
+        const missing = need.filter((c) => fresh || !calcache[c.key] || calcache[c.key].url !== c.url || old(calcache[c.key]));
         const later = need.filter((c) => !missing.includes(c));
-        for (const c of missing) calcache[c.key] = await refreshCal(db, c.key, c.url);
+        for (const c of missing) {
+          const was = calcache[c.key], now = await refreshCal(db, c.key, c.url);
+          if (now.error && was && was.url === c.url) now.events = was.events; // няма връзка с Google → последното известно
+          calcache[c.key] = now;
+        }
         if (later.length) context.waitUntil(Promise.all(later.map((c) => refreshCal(db, c.key, c.url))).catch(() => {}));
       }
     }
@@ -218,8 +279,10 @@ export async function onRequest(context) {
     try { out = core.handle_(body); }
     catch (e) { MEM.ver = null; return json({ ok: false, status: 500, message: 'Сървърна грешка: ' + (e && e.message ? e.message : e) }); }
 
+    if (tries) context.waitUntil((out.status === 404 ? tries.cleanup() : tries.giveBack()).catch(() => {}));
+
     if (ops.length) {
-      try { await flush(db, ops, store, props); }
+      try { await flush(db, ops, store, props, baseVer); }
       catch (e) { MEM.ver = null; return json({ ok: false, status: 503, message: 'Не успях да запиша — опитай пак. (' + (e.message || e) + ')' }); }
       if (ops.some((o) => o.table === 'Outbox' && o.op === 'insert')) context.waitUntil(sendOutbox(env, db).catch(() => {}));
     }

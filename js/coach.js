@@ -221,7 +221,7 @@
       <div class="card-section">
         <div class="card-section-title"><span class="ico">${I.lock}</span>${c.isAdult ? 'Достъп до профила' : 'Достъп за родителя'}</div>
         <div class="pcode">
-          <div><small>Код</small><b>${esc(String(c.parentCode).replace(/(\d{4})(\d{4})/, '$1 $2'))}</b><small>+ дата на раждане</small></div>
+          <div><small>Код</small><b>${esc(String(c.parentCode).replace(/(\d{4})(\d{4})/, '$1 $2'))}</b><small>Влиза се само с кода</small></div>
           <div class="pcode-btns">
             <button class="btn btn-soft btn-sm" id="copyCode">${I.copy} Копирай</button>
             ${c.parentEmail ? `<button class="btn btn-sky btn-sm" id="sendInvite">${I.mail} Изпрати на ${esc(c.parentEmail)}</button>` : ''}
@@ -229,7 +229,6 @@
             <button class="btn btn-ghost btn-sm" id="regen">${I.refresh} Нов код</button>
           </div>
         </div>
-        ${!c.birthDate ? `<p class="note warn small">Няма дата на раждане — кодът няма да работи, докато не я добавиш. <button class="linkbtn" id="addBd">Добави</button></p>` : ''}
         <p class="subtle small">${c.notifyParent && c.parentEmail ? (c.isAdult ? '✉️ Получава имейл при награда, ново умение и седмично обобщение.' : '✉️ Родителят получава имейл при награда, ново умение и седмично обобщение.') : (c.isAdult ? 'Добави имейл, за да получава известия.' : 'Добави имейл на родителя, за да получава известия.')}
           ${c.consentDate ? ` · Съгласие за данните: ${fmtDate(c.consentDate)}` : ' · <b style="color:#B45309">Няма отбелязано съгласие за личните данни.</b>'}</p>
       </div>
@@ -242,10 +241,9 @@
   function bindCardTab(c) {
     const loginUrl = `${location.origin}${location.pathname}#/login?parent`;
     const msg = c.isAdult
-      ? `Здравей! Напредъкът ти в басейна: ${loginUrl}\nКод: ${c.parentCode} + твоята дата на раждане.`
-      : `Здравейте! Напредъкът на ${c.firstName} в басейна: ${loginUrl}\nКод: ${c.parentCode} + датата на раждане на детето.`;
+      ? `Здравей! Напредъкът ти в басейна: ${loginUrl}\nКод: ${c.parentCode}`
+      : `Здравейте! Напредъкът на ${c.firstName} в басейна: ${loginUrl}\nКод: ${c.parentCode}`;
     $('#editChild').onclick = () => childForm(c);
-    const ab = $('#addBd'); if (ab) ab.onclick = () => childForm(c);
     $('#printChild').onclick = () => window.print();
     $('#copyCode').onclick = () => copyText(msg);
     const sh = $('#shareCode'); if (sh) sh.onclick = () => navigator.share({ title: 'SwimWithSmile', text: msg }).catch(() => {});

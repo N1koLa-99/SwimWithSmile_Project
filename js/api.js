@@ -7,7 +7,7 @@
    ============================================================ */
 
 const API = (() => {
-  const PROD_ORIGIN = 'https://swimwithsmile.pages.dev';
+  const PROD_ORIGIN = 'https://swim-with-smile.pages.dev';
   const LOCAL = /^(127\.0\.0\.1|localhost|0\.0\.0\.0|192\.168\.)/.test(location.hostname) && location.port !== '8788';
   const DEFAULT_BASE = (LOCAL || location.protocol === 'file:' ? PROD_ORIGIN : location.origin) + '/exec';
 
@@ -309,6 +309,6 @@ const API = (() => {
     deleteCompetition: (id) => w('deleteCompetition', { id }),
 
     // ---- Родител (публично) ----
-    parentDashboard: (code, birthDate) => call('parentDashboard', { code, birthDate }, false),
+    parentDashboard: (code) => call('parentDashboard', { code }, false),
   };
 })();

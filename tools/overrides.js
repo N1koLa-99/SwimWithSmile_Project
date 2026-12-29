@@ -109,6 +109,19 @@ function actUpdateSets_(p) {
   return D(null);
 }
 
+/* ---------- Кодът е единственият ключ на родителя → криптографски случаен ---------- */
+function newParentCode_() {
+  var existing = {};
+  readObjects_('Children').forEach(function (c) { existing[String(c.parentCode || '')] = 1; });
+  var buf = new Uint32Array(1), max = Math.floor(4294967296 / 90000000) * 90000000;
+  for (;;) {
+    crypto.getRandomValues(buf);
+    if (buf[0] >= max) continue; // без изкривяване към по-малките числа
+    var code = String(10000000 + buf[0] % 90000000);
+    if (!existing[code]) return code;
+  }
+}
+
 /* ---------- Имейли: само в опашката; изпращат се след заявката ---------- */
 function sendOutboxRow_(id) { return false; }
 function processOutbox() {}
@@ -184,6 +197,12 @@ function calReady_(teamId) {
   var on = activeCoaches_(teamId).filter(coachCalOn_);
   if (!on.length) return false;
   return on.every(function (c) { var x = CALCACHE[calKey_(c)]; return !!(x && x.fetchedAt && !x.error && x.events); });
+}
+/* Родителят трябва да види сменените/изтритите в Google тренировки такива, каквито са сега,
+   но неговото отваряне не бива да записва нищо: подравняваме само копието в паметта и махаме записите. */
+function alignForView_(teamId, events, fromYmd, toYmd) {
+  var n = OPS.length;
+  try { syncGcalSessions_(teamId, events, fromYmd, toYmd); } finally { OPS.length = n; }
 }
 function maskUrl_(u) { u = String(u); return u.length > 60 ? u.slice(0, 48) + '…' + u.slice(-12) : u; }
 

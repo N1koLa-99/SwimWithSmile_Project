@@ -1111,8 +1111,8 @@ function actSendParentInvite_(p) {
   var html = '<p>Здравейте' + (child.parentName ? ', ' + h_(child.parentName) : '') + '!</p>' +
     '<p>Треньорите от <b>' + h_(team.name || 'SwimWithSmile') + '</b> вече водят дневник на тренировките на <b>' +
     h_(child.firstName) + '</b>. Можете да виждате наградите, уменията и напредъка по всяко време.</p>' +
-    '<p style="font-size:18px">Код за достъп: <b style="letter-spacing:2px">' + h_(child.parentCode) + '</b><br>' +
-    '+ датата на раждане' + (nb_(child.isAdult) ? '' : ' на детето') + '.</p>' + appLinkHtml_('Отвори родителския достъп', '#/login?parent');
+    '<p style="font-size:18px">Код за достъп: <b style="letter-spacing:2px">' + h_(child.parentCode) + '</b></p>' +
+    '<p>Влиза се само с този код, затова не го споделяйте с други хора.</p>' + appLinkHtml_('Отвори родителския достъп', '#/login?parent');
   var id = enqueue_({ teamId: p._teamId, childId: child.id, kind: 'invite', toEmail: child.parentEmail,
     toName: child.parentName || '', subject: 'Достъп до дневника на ' + child.firstName, html: html });
   var sent = sendOutboxRow_(id);
@@ -1994,7 +1994,7 @@ function actImportCalendarEvents_(p) {
     var ids = (it.childIds && it.childIds.length ? it.childIds : (it.childId ? [it.childId] : [])).slice(0, 30);
     var kidsIn = ids.map(function (cid) { return mustChild_(cid, p._teamId); });
     var id = Utilities.getUuid();
-    sessions.push({ id: id, sessionDate: nd_(it.date), startTime: nt_(it.startTime || '17:00'), coachId: p._coachId,
+    sessions.push({ id: id, sessionDate: nd_(it.date), startTime: nt_(it.startTime || '17:00'), coachId: teamCoachOr_(it.coachId, p),
       location: it.location || '', notes: it.title ? 'От Google Calendar: ' + String(it.title).slice(0, 200) : '',
       createdAt: nowIso_(), teamId: p._teamId, groupId: '', durationMin: numStr_(it.durationMin), seriesId: '', status: '', gcalKey: it.key });
     kidsIn.forEach(function (c) { parts.push({ id: Utilities.getUuid(), sessionId: id, childId: c.id, attended: '', updatedAt: nowIso_() }); });
@@ -2420,17 +2420,64 @@ function alertsFor_(teamId, date) {
 /* ============================================================
    Родителски достъп (публично) — без здравни данни
    ============================================================ */
+// Сериите така, както ги е написал треньорът, + метрите на всяка
+function swimRows_(txt, pool) {
+  return String(txt || '').split(/\n|;|,(?!\d)/).map(function (x) { return x.trim(); }).filter(Boolean)
+    .map(function (x) { return { text: x, m: swimLine(x, pool).m || null }; });
+}
+function minutes_(t) { var x = String(t || '').split(':'); return (Number(x[0]) || 0) * 60 + (Number(x[1]) || 0); }
+
+/* Записан ли е ТОЧНО този плувец в събитието? За родителя сме по-строги, отколкото за треньорите:
+   частта от заглавието трябва да е само името („Лора", „Лора П.", псевдонимът от картона).
+   „Рожден ден на Лора" или „Лорана" не се броят. */
+function surelyIn_(title, child, kids) {
+  var first = norm_(child.firstName), last = norm_(child.lastName).trim(), ok = {};
+  if (!first.trim()) return false;
+  var twins = kids.filter(function (c) { return norm_(c.firstName) === first; });
+  if (twins.length === 1) ok[first] = 1;
+  if (last) {
+    ok[norm_(child.firstName + ' ' + child.lastName)] = 1;
+    if (twins.filter(function (c) { return norm_(c.lastName).trim().charAt(0) === last.charAt(0); }).length === 1) ok[norm_(child.firstName + ' ' + last.charAt(0))] = 1;
+  }
+  String(child.calendarName || '').split(',').forEach(function (a) { if (norm_(a).trim()) ok[norm_(a)] = 1; });
+  return nameParts_(title).some(function (part) {
+    return ok[norm_(norm_(part).split(' ').filter(function (w) { return !/^(\d+|ч|часа)$/.test(w); }).join(' '))];
+  });
+}
+
+/* Тренировките на плувеца от Google Calendar, които още не са добавени в сайта (до 60 дни напред).
+   Към родителя отиват само ден, час и треньор — без заглавие и място (може да са лични или за други деца). */
+function parentCalendar_(child, teamId) {
+  try {
+    var t0 = parseDate_(today_()); t0.setHours(0, 0, 0, 0);
+    var a = addDays_(t0, -30), b = addDays_(t0, 61);
+    var raw = readCalendar_(teamId, a, b, false);
+    alignForView_(teamId, raw, fmtDate_(a), fmtDate_(b));
+    var kids = inTeam_(readObjects_('Children'), teamId).filter(function (c) { return nb_(c.isActive); });
+    return annotateEvents_(raw, teamId).filter(function (e) {
+      if (e.kind !== 'training' || e.allDay || e.sessionId || !surelyIn_(e.title, child, kids)) return false;
+      // същото име има и в другия отбор със същия календар → не знаем за кого е
+      return !matchKids_(e.title, sharedCalKids_(e.coachId, teamId)).kids.length;
+    }).map(function (e) {
+      return { sessionDate: e.date, startTime: nt_(e.startTime), durationMin: e.durationMin || 45, coachName: (e.coachNames || [e.coachName]).join(', '), attended: null };
+    });
+  } catch (e) { return []; }
+}
+function alignForView_(teamId, events, fromYmd, toYmd) {} // Apps Script: не се ползва (виж tools/overrides.js)
+
 function actParentDashboard_(p) {
   var code = String(p.code || '').trim();
-  var bd = nd_(p.birthDate);
-  if (!/^\d{8}$/.test(code) || !bd) return E(400, 'Въведи кода и датата на раждане.');
-  var child = readObjects_('Children').filter(function (c) {
-    return String(c.parentCode || '') === code && nd_(c.birthDate) === bd && nb_(c.isActive);
-  })[0];
-  if (!child) return E(404, 'Няма профил с този код и дата на раждане.');
+  if (!/^\d{8}$/.test(code)) return E(400, 'Въведи 8-цифрения код.');
+  var found = readObjects_('Children').filter(function (c) {
+    return String(c.parentCode || '') === code && nb_(c.isActive);
+  });
+  // Два картона с един код (напр. след ръчна редакция) → не показваме нито един
+  if (found.length !== 1) return E(404, 'Няма профил с този код. Провери го с треньора.');
+  var child = found[0];
 
   var teamId = String(child.teamId);
   var team = findById_('Teams', teamId) || {};
+  var fromCal = parentCalendar_(child, teamId); // преди четенето на тренировките: подравнява внесените с календара
   var stats = statsByChild_(teamId)[child.id] || emptyStats_();
   var sessions = mapById_('Sessions');
   var coaches = coachMap_(), groups = mapById_('Groups');
@@ -2439,21 +2486,43 @@ function actParentDashboard_(p) {
   var history = readObjects_('Participants')
     .filter(function (pt) { return String(pt.childId) === String(child.id); })
     .map(function (pt) {
-      var s = sessions[pt.sessionId] || {};
+      var s = sessions[pt.sessionId] || {}, was = s.id && tri_(pt.attended) === true;
       return { sessionDate: nd_(s.sessionDate), startTime: nt_(s.startTime),
+               durationMin: num_(s.durationMin) || num_((groups[s.groupId] || {}).durationMin) || 45,
                coachName: (coaches[s.coachId] || {}).fullName || 'Треньор', status: nn_(s.status),
                groupName: (groups[s.groupId] || {}).name || null, location: nn_(s.location),
                attended: tri_(pt.attended), mood: nn_(pt.mood),
-               dailyProgress: nn_(pt.dailyProgress), parentNote: nn_(pt.parentNote),
-               meters: s.id && tri_(pt.attended) === true ? metersFor_(pt.sets, sessionPool_(s)) : null,
-               kcal: s.id && tri_(pt.attended) === true ? kcalFor_(pt.sets, sessionPool_(s), child) : null };
+               // dailyProgress е „за треньорите", а бележките и заглавието на тренировката може да са за други деца → не се изпращат
+               parentNote: nn_(pt.parentNote),
+               swam: was ? swimRows_(pt.sets, sessionPool_(s)) : [],
+               swamNote: was ? nn_(pt.swamWhat) : null,
+               meters: was ? metersFor_(pt.sets, sessionPool_(s)) : null,
+               kcal: was ? kcalFor_(pt.sets, sessionPool_(s), child) : null };
     })
     .filter(function (h) { return h.sessionDate; })
     .sort(function (a, b) { return (b.sessionDate + b.startTime).localeCompare(a.sessionDate + a.startTime); });
 
-  var past = history.filter(function (h) { return h.sessionDate <= todayS; });
-  var upcoming = history.filter(function (h) { return h.sessionDate > todayS && h.status !== 'cancelled'; }).reverse().slice(0, 5)
-    .map(function (h) { return { sessionDate: h.sessionDate, startTime: h.startTime, coachName: h.coachName, location: h.location, groupName: h.groupName }; });
+  // Днешната тренировка е „следваща", докато не свърши или не ѝ отбележат присъствие
+  var nowMin = minutes_(Utilities.formatDate(new Date(), TZ, 'HH:mm'));
+  var ahead = function (h) {
+    return h.sessionDate > todayS || (h.sessionDate === todayS && h.attended !== true && h.attended !== false && minutes_(h.startTime) + h.durationMin > nowMin);
+  };
+  var past = history.filter(function (h) { return !ahead(h); });
+  // Един и същ час, въведен два пъти (ръчно и от календара): неотбелязаният, който се застъпва с отбелязан, е повторение
+  past = past.filter(function (h) {
+    if (h.attended === true || h.attended === false || h.status === 'cancelled') return true;
+    var a = minutes_(h.startTime);
+    return !past.some(function (o) {
+      var b = minutes_(o.startTime);
+      return (o.attended === true || o.attended === false) && o.status !== 'cancelled' && o.sessionDate === h.sessionDate && a < b + o.durationMin && b < a + h.durationMin;
+    });
+  });
+  var taken = {};
+  history.forEach(function (h) { taken[h.sessionDate + '|' + minutes_(h.startTime)] = 1; });
+  var upcoming = history.filter(function (h) { return ahead(h) && h.status !== 'cancelled'; })
+    .concat(fromCal.filter(function (e) { return ahead(e) && !taken[e.sessionDate + '|' + minutes_(e.startTime)]; }))
+    .map(function (h) { return { sessionDate: h.sessionDate, startTime: h.startTime, durationMin: h.durationMin, coachName: h.coachName, location: h.location || null, groupName: h.groupName || null }; })
+    .sort(function (a, b) { return (a.sessionDate + a.startTime).localeCompare(b.sessionDate + b.startTime); });
 
   var progs = readObjects_('Progress')
     .filter(function (r) { return String(r.childId) === String(child.id); })
@@ -2464,7 +2533,7 @@ function actParentDashboard_(p) {
   return D({
     teamName: team.name || '',
     child: {
-      firstName: child.firstName, lastName: child.lastName, birthDate: nd_(child.birthDate),
+      firstName: child.firstName, lastName: child.lastName,
       level: nn_(child.level), goals: nn_(child.goals), ageYears: nd_(child.birthDate) ? ageFromBd_(nd_(child.birthDate)) : null, isAdult: nb_(child.isAdult),
       groupName: (groups[child.groupId] || {}).name || null
     },
@@ -2472,7 +2541,7 @@ function actParentDashboard_(p) {
     skills: childSkillsOut_(child.id, teamId),
     achievements: awardsForChild_(child.id).map(function (a) { return { icon: a.icon, name: a.name, reward: a.reward, awardedDate: a.awardedDate, note: a.note }; }),
     competitions: competitionsForChild_(child.id).map(function (k) { delete k.notes; return k; }),
-    history: past.slice(0, 60),
+    history: past,
     upcoming: upcoming,
     progress: progs[0] || null,
     previousProgress: progs[1] || null,
@@ -3407,6 +3476,19 @@ function actUpdateSets_(p) {
   return D(null);
 }
 
+/* ---------- Кодът е единственият ключ на родителя → криптографски случаен ---------- */
+function newParentCode_() {
+  var existing = {};
+  readObjects_('Children').forEach(function (c) { existing[String(c.parentCode || '')] = 1; });
+  var buf = new Uint32Array(1), max = Math.floor(4294967296 / 90000000) * 90000000;
+  for (;;) {
+    crypto.getRandomValues(buf);
+    if (buf[0] >= max) continue; // без изкривяване към по-малките числа
+    var code = String(10000000 + buf[0] % 90000000);
+    if (!existing[code]) return code;
+  }
+}
+
 /* ---------- Имейли: само в опашката; изпращат се след заявката ---------- */
 function sendOutboxRow_(id) { return false; }
 function processOutbox() {}
@@ -3482,6 +3564,12 @@ function calReady_(teamId) {
   var on = activeCoaches_(teamId).filter(coachCalOn_);
   if (!on.length) return false;
   return on.every(function (c) { var x = CALCACHE[calKey_(c)]; return !!(x && x.fetchedAt && !x.error && x.events); });
+}
+/* Родителят трябва да види сменените/изтритите в Google тренировки такива, каквито са сега,
+   но неговото отваряне не бива да записва нищо: подравняваме само копието в паметта и махаме записите. */
+function alignForView_(teamId, events, fromYmd, toYmd) {
+  var n = OPS.length;
+  try { syncGcalSessions_(teamId, events, fromYmd, toYmd); } finally { OPS.length = n; }
 }
 function maskUrl_(u) { u = String(u); return u.length > 60 ? u.slice(0, 48) + '…' + u.slice(-12) : u; }
 
