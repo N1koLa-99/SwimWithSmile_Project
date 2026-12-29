@@ -175,12 +175,6 @@
   .sd-add { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
   .sd-add #allIn { grid-column: 1 / -1; }
   .sd-add .select-sm { max-width: none; width: 100%; }
-  .p-up { gap: 0; }
-  .p-up-i { padding: 10px 0; border-bottom: 1px solid var(--sky-50); flex-direction: column; flex-wrap: nowrap; gap: 2px; }
-  .p-up-i small { flex-basis: auto; }
-  .p-up-i:last-child { border-bottom: 0; }
-  .p-up-i b { font-size: .92rem; }
-  .p-up-i span { font-size: .86rem; white-space: nowrap; }
 
   /* --- График --- */
   .cal-head { gap: var(--s2); margin-bottom: var(--s3); flex-wrap: wrap; }
@@ -268,12 +262,6 @@
   .team-hero { padding: var(--s5); border-radius: 26px; }
 
   /* --- Родител --- */
-  .parent-top { padding: calc(10px + env(safe-area-inset-top, 0px)) var(--gut) 10px; }
-  .wrap-parent { padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom)); }
-  .p-hero { margin-top: var(--s4); padding: var(--s5) var(--s4); border-radius: 26px; }
-  .p-stats { gap: var(--s2); margin: var(--s3) 0 0; }
-  .p-stats div { padding: var(--s3) 6px; border-radius: 18px; }
-  .p-h { margin: var(--s6) 0 var(--s3); font-size: 1.12rem; }
 }
 
 @media (max-width: 380px) {

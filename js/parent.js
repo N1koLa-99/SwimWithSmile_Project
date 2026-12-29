@@ -4,7 +4,7 @@
    ============================================================ */
 (() => {
   const S = window.__SWS;
-  const { app, route, navigate, toast, err, esc, $, $$, fmtDate, fmtShort, fmtTime, fmtDay, ageFrom, emptyState, avatar, I, MOOD_EMOJI, logoMark } = S;
+  const { app, route, navigate, toast, err, esc, $, $$, fmtDate, fmtShort, fmtTime, fmtDay, I, MOOD_EMOJI, logoMark } = S;
 
   const KEY_DATA = 'sws.parent', KEY_CREDS = 'sws.parentCreds';
   const store = {
@@ -28,10 +28,16 @@
     const creds = store.get(KEY_CREDS) || store.get(KEY_CREDS, true);
     if (!data && !creds) return navigate('/login?parent');
     if (data) paint(data);
-    else app.innerHTML = `<div class="aqua-bg"></div><div class="wrap wrap-parent"><div class="skel" style="height:220px;margin-top:30px"></div></div>`;
+    else app.innerHTML = `<div class="pv"><div class="pv-hero" style="min-height:250px"></div><div class="pv-in pv-lift"><div class="skel" style="height:84px"></div><div class="skel" style="height:220px;margin-top:24px"></div></div></div>`;
     // винаги дърпаме свежи данни във фона
     if (creds) {
-      try { data = await API.parentDashboard(creds.code); store.set(KEY_DATA, data); paint(data); }
+      try {
+        const fresh = await API.parentDashboard(creds.code);
+        // същите данни → не прерисуваме, за да не се затвори отворена тренировка
+        const same = data && JSON.stringify(data) === JSON.stringify(fresh);
+        data = fresh; store.set(KEY_DATA, data);
+        if (!same) paint(data);
+      }
       catch (e) {
         // Кодът е сменен или картонът е архивиран → изход. При липса на връзка пазим запомнения код.
         const gone = e.status === 404 || e.status === 400;
@@ -41,114 +47,147 @@
     }
   });
 
+  const HIST_STEP = 5;
+  const MON = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
+  const nice = (x) => { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+  const dayName = (d) => nice(fmtDay(d).split(',')[0]);
+  const span = (x) => {
+    const t = fmtTime(x.startTime); if (!t) return '';
+    const [h, m] = t.split(':').map(Number), e = h * 60 + m + (x.durationMin || 45), p = (n) => String(n).padStart(2, '0');
+    return `${t} – ${p(Math.floor(e / 60) % 24)}:${p(e % 60)}`;
+  };
+  const inDays = (d) => { const n = Math.round((S.parseD(d) - S.parseD(S.todayStr())) / 86400000); return n <= 0 ? 'Днес' : n === 1 ? 'Утре' : `След ${n} дни`; };
+  const tile = (d, cls = '') => { const [, m, day] = String(d).split('-').map(Number); return `<span class="pv-date ${cls}" aria-hidden="true"><b>${day}</b><small>${MON[m - 1]}</small></span>`; };
+  const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
+  // Ред, който се отваря с натискане
+  const fold = (cls, head, body) => `<div class="pv-fold ${cls}"><button type="button" class="pv-row" aria-expanded="false">${head}<span class="pv-chev">${I.chevD}</span></button><div class="pv-body" hidden>${body}</div></div>`;
+
+  // „150 м крака кроул" → 150 м | крака кроул; „2 x 100 гръб" → 200 м | 2 x 100 гръб
+  const swimRow = (l) => {
+    const txt = l.m ? String(l.text).replace(new RegExp('^' + l.m + '\\s*(?:метра|метри|м\\.?|m)?\\s+', 'i'), '') : l.text;
+    return `<li><b>${l.m ? S.fmtM(l.m) : ''}</b><span>${esc(nice(txt))}</span></li>`;
+  };
+  const STATUS = (h) => h.status === 'cancelled' ? ['off', 'Отменена', I.ban] : h.attended === true ? ['y', 'Беше на тренировка', I.check] : h.attended === false ? ['n', 'Отсъства', I.x] : ['', 'Не е отбелязано', ''];
+  function training(h) {
+    const [cls, label, ico] = STATUS(h), swam = h.swam || [], was = cls === 'y';
+    const head = `${tile(h.sessionDate, cls)}
+      <span class="pv-main"><b>${dayName(h.sessionDate)}</b><small>${[fmtTime(h.startTime), esc(String(h.coachName).split(' ')[0])].filter(Boolean).join(' · ')}</small></span>
+      <span class="pv-end">${was && h.meters ? `<b>${S.fmtM(h.meters)}</b>` : was ? '' : `<span class="pv-tag ${cls}">${label}</span>`}${was ? `<span class="pv-ok" role="img" aria-label="${label}">${ico}</span>` : ''}</span>`;
+    const body = `
+      ${swam.length ? `<ol class="pv-swim">${swam.map(swimRow).join('')}</ol>` : ''}
+      ${was && !swam.length && !h.swamNote ? '<p class="pv-text pv-dim">Упражненията не са записани.</p>' : ''}
+      ${h.meters ? `<p class="pv-sum"><span>Общо</span><b>${S.fmtM(h.meters)}</b>${h.kcal ? `<small>≈ ${h.kcal} kcal</small>` : ''}</p>` : ''}
+      ${h.swamNote ? `<p class="pv-text">${esc(nice(h.swamNote))}</p>` : ''}
+      ${h.parentNote ? `<blockquote class="pv-quote"><p>${esc(h.parentNote)}</p><cite>${esc(h.coachName)}</cite></blockquote>` : ''}
+      <dl class="pv-facts">${fact('Час', span(h))}${fact('Треньор', esc(h.coachName))}${fact('Група', esc(h.groupName || ''))}${fact('Място', esc(h.location || ''))}${fact('Настроение', h.mood ? `${MOOD_EMOJI[h.mood] || ''} ${esc(h.mood)}` : '')}</dl>`;
+    return fold('pv-tr', head, body);
+  }
+
   function paint(d) {
     const c = d.child, st = d.stats || {}, lvl = st.level || {};
-    const skills = d.skills || [];
-    const doneSkills = skills.filter(s => s.done);
-    const nextSkills = skills.filter(s => !s.done).slice(0, 3);
-    const notes = (d.history || []).filter(h => h.parentNote).slice(0, 6);
+    const skills = d.skills || [], up = d.upcoming || [], hist = d.history || [];
+    const notes = hist.filter(h => h.parentNote).slice(0, 2);
     const pr = d.progress, prev = d.previousProgress;
+    const pct = st.pct30 != null ? st.pct30 : st.pct;
+    const next = up[0], later = up.slice(1);
 
     const stages = {};
     skills.forEach(s => (stages[s.stage] ||= { name: s.stageName, items: [] }).items.push(s));
+    const doneN = skills.filter(s => s.done).length;
 
     const bar = (l, v, pv) => v == null ? '' : `<div class="prog-row"><div class="prog-top"><span>${l}${pv != null && v > pv ? ` <span class="up-arrow">${I.up}</span>` : ''}</span><span class="val">${v}%</span></div><div class="prog-track"><div class="prog-fill" data-w="${v}"></div></div></div>`;
     const medal = (p) => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '🏁';
-
-    // Тренировките: кога, кой ги води, дошъл ли е и какво е плувал
-    const UP_N = 6, HIST_N = 10;
-    const up = d.upcoming || [], hist = d.history || [];
-    const marked = hist.filter(h => typeof h.attended === 'boolean' && h.status !== 'cancelled');
-    const span = (x) => { const t = fmtTime(x.startTime); if (!t) return ''; const [hh, mm] = t.split(':').map(Number), e = hh * 60 + mm + (x.durationMin || 45);
-      return `${t} – ${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; };
-    const who = (x) => 'Води: ' + esc(x.coachName) + (x.groupName ? ' · ' + esc(x.groupName) : '');
-    const more = (n, shown) => n > shown ? `<button type="button" class="btn btn-soft btn-sm p-more">Покажи всички (${n})</button>` : '';
-    const trow = (h, hide) => {
-      const st = h.status === 'cancelled' ? ['', 'отменена'] : h.attended === true ? ['y', 'беше там'] : h.attended === false ? ['n', 'отсъства'] : ['', 'не е отбелязано'];
-      const swam = h.swam || [], sum = [h.meters ? `🏊 ${S.fmtM(h.meters)}` : '', h.kcal ? `🔥 ≈ ${h.kcal} kcal` : ''].filter(Boolean).join(' · ');
-      return `<article class="p-tr"${hide ? ' hidden' : ''}>
-        <div class="p-tr-h"><b>${esc(fmtDay(h.sessionDate))}</b><span class="p-tr-st ${st[0]}">${st[1]}</span></div>
-        <small>${span(h)}${h.startTime ? ' · ' : ''}${who(h)}${h.location ? ' · ' + esc(h.location) : ''}${h.mood ? ' · ' + (MOOD_EMOJI[h.mood] || '') : ''}</small>
-        ${swam.length ? `<ul class="p-swam">${swam.map(l => `<li><span>${esc(l.text)}</span>${l.m ? `<b>${S.fmtM(l.m)}</b>` : ''}</li>`).join('')}</ul>` : ''}
-        ${h.swamNote ? `<p>${esc(h.swamNote)}</p>` : ''}
-        ${sum ? `<div class="p-tr-sum">${sum}</div>` : ''}
-        ${h.parentNote ? `<p class="p-tr-note">✉️ ${esc(h.parentNote)}</p>` : ''}
-        ${h.attended === true && h.status !== 'cancelled' && !swam.length && !h.swamNote ? '<p class="subtle small">Треньорът не е записал какво е плувано.</p>' : ''}
-      </article>`;
-    };
+    const sec = (title, side, body) => `<section class="pv-sec"><header><h2>${title}</h2>${side ? `<span>${side}</span>` : ''}</header>${body}</section>`;
+    // нивото като въже на коридор — 16 шамандури
+    const rope = Array.from({ length: 16 }, (_, i) => `<i class="${i < Math.ceil((lvl.progress || 0) / 100 * 16) ? 'on' : ''}"></i>`).join('');
 
     app.innerHTML = `
-      <div class="aqua-bg"></div>
-      <div class="parent-top">
-        <div class="brand">${logoMark()}<div><div class="brand-name">Swim<span>With</span>Smile</div>${d.teamName ? `<div class="brand-team light">${esc(d.teamName)}</div>` : ''}</div></div>
-        <button class="btn btn-glass btn-sm" id="pOut" style="margin-left:auto">${I.logout}<span>Изход</span></button>
-      </div>
-      <div class="wrap wrap-parent">
-        <section class="p-hero rise">
-          <div class="p-hero-lvl"><span class="p-lvl-ico">${lvl.icon || '💧'}</span></div>
-          <div class="p-hero-main">
-            <h1>${esc(c.firstName)} ${esc(c.lastName || '')}</h1>
-            <p>${[c.ageYears != null ? c.ageYears + ' години' : '', c.groupName ? esc(c.groupName) : ''].filter(Boolean).join(' · ')}</p>
-            <div class="p-lvl-name">Ниво ${lvl.no || 1}: <b>${esc(lvl.name || 'Капка')}</b></div>
-            <div class="lvl-bar lvl-bar-lg light"><i style="width:${lvl.progress || 0}%"></i></div>
-            <small>${st.points || 0} точки${lvl.next ? ` · още ${lvl.next.min - (st.points || 0)} до ${lvl.next.icon} ${esc(lvl.next.name)}` : ' · най-високото ниво! 🎉'}</small>
+      <div class="pv">
+        <div class="pv-hero">
+          <div class="pv-in">
+            <div class="pv-top">
+              <div class="brand">${logoMark()}<div><div class="brand-name">Swim<span>With</span>Smile</div>${d.teamName && d.teamName !== 'SwimWithSmile' ? `<div class="brand-team light">${esc(d.teamName)}</div>` : ''}</div></div>
+              <button class="btn btn-glass btn-sm" id="pOut" aria-label="Изход">${I.logout}<span>Изход</span></button>
+            </div>
+            <div class="pv-who">
+              <span class="pv-lvl" aria-hidden="true">${lvl.icon || '💧'}</span>
+              <div>
+                <h1>${esc(c.firstName)} ${esc(c.lastName || '')}</h1>
+                <p>${[c.ageYears != null ? c.ageYears + ' години' : '', c.groupName ? esc(c.groupName) : ''].filter(Boolean).join(' · ')}</p>
+              </div>
+            </div>
+            <div class="pv-rope" role="img" aria-label="Ниво ${lvl.no || 1}, ${esc(lvl.name || 'Капка')}, ${lvl.progress || 0}% до следващото">${rope}</div>
+            <div class="pv-ropet"><b>Ниво ${lvl.no || 1} · ${esc(lvl.name || 'Капка')}</b><span>${lvl.next ? `още ${lvl.next.min - (st.points || 0)} точки до ${esc(lvl.next.name)}` : 'най-високото ниво'}</span></div>
           </div>
-        </section>
-
-        <div class="p-stats rise">
-          <div><b>${st.present || 0}</b><small>тренировки</small></div>
-          <div><b>${st.pct30 != null ? st.pct30 + '%' : st.pct != null ? st.pct + '%' : '—'}</b><small>посещаемост</small></div>
-          ${st.meters ? `<div><b>${S.fmtM(st.meters)}</b><small>изплувани</small></div>` : ''}
-          ${st.kcal ? `<div><b>≈ ${st.kcal}</b><small>kcal</small></div>` : ''}
-          <div><b>${st.streak || 0}🔥</b><small>поредни идвания</small></div>
-          <div><b>${doneSkills.length}</b><small>умения</small></div>
         </div>
 
-        <h2 class="p-h">Следващи тренировки${up.length ? ` <span class="badge">${up.length}</span>` : ''}</h2>
-        <div class="card card-pad rise p-up">${up.length ? up.map((u, i) => `<div class="p-up-i"${i >= UP_N ? ' hidden' : ''}><b>${u.sessionDate === S.todayStr() ? 'Днес, ' : ''}${esc(fmtDay(u.sessionDate))}</b><span>${span(u)}</span><small>${who(u)}${u.location ? ' · ' + esc(u.location) : ''}</small></div>`).join('') + more(up.length, UP_N)
-          : '<p class="subtle">Още няма записани. Попитай треньора за следващия час.</p>'}</div>
+        <div class="pv-in pv-lift">
+          <dl class="pv-stats">
+            <div><dd>${st.present || 0}</dd><dt>тренировки</dt></div>
+            <div><dd>${pct != null ? pct + '%' : '–'}</dd><dt>посещаемост</dt></div>
+            <div><dd>${st.meters ? S.fmtM(st.meters) : '–'}</dd><dt>изплувани</dt></div>
+            <div><dd>${st.streak || 0}</dd><dt>поредни</dt></div>
+          </dl>
 
-        <h2 class="p-h">Минали тренировки${hist.length ? ` <span class="badge">${hist.length}</span>` : ''}</h2>
-        <div class="card card-pad rise">
-          ${hist.length ? `${marked.length ? `<div class="att-strip" aria-hidden="true">${marked.slice(0, 30).reverse().map(h => `<i class="${h.attended ? 'y' : 'n'}" title="${fmtShort(h.sessionDate)}"></i>`).join('')}</div>` : ''}
-            <div class="p-hist">${hist.map((h, i) => trow(h, i >= HIST_N)).join('')}${more(hist.length, HIST_N)}</div>`
-          : `<p class="subtle">Още няма тренировки.</p>`}
+          <div class="pv-cols">
+            <div class="pv-col">
+              ${sec('Следваща тренировка', '', next ? `<div class="pv-card pv-next">
+                  <div class="pv-nx">${tile(next.sessionDate, 'big')}
+                    <div class="pv-main"><em>${inDays(next.sessionDate)}</em><b>${dayName(next.sessionDate)}, ${span(next)}</b><small>${[esc(next.coachName), esc(next.location || '')].filter(Boolean).join(' · ')}</small></div></div>
+                  ${later.length ? fold('pv-later', `<span class="pv-main"><b>Още ${later.length === 1 ? 'една записана' : later.length + ' записани'}</b></span>`,
+                    `<ul class="pv-uplist">${later.map(u => `<li>${tile(u.sessionDate)}<span class="pv-main"><b>${dayName(u.sessionDate)}, ${span(u)}</b><small>${[esc(u.coachName), esc(u.location || '')].filter(Boolean).join(' · ')}</small></span></li>`).join('')}</ul>`) : ''}
+                </div>` : '<div class="pv-card pv-empty">Няма записана следваща тренировка.</div>')}
+
+              ${sec('Тренировки', hist.length ? `${hist.length} общо` : '', hist.length ? `<div class="pv-card pv-list"><div id="pvHist"></div><button type="button" class="pv-more" id="pvMore"></button></div>` : '<div class="pv-card pv-empty">Още няма минали тренировки.</div>')}
+            </div>
+
+            <div class="pv-col">
+              ${notes.length ? sec('От треньора', '', notes.map(n => `<blockquote class="pv-card pv-quote"><p>${esc(n.parentNote)}</p><cite>${esc(n.coachName)}, ${esc(fmtShort(n.sessionDate))}</cite></blockquote>`).join('')) : ''}
+
+              ${skills.length ? sec('Умения', `${doneN} от ${skills.length}`, `<div class="pv-card pv-list">${Object.keys(stages).sort().map(k => { const g = stages[k], n = g.items.filter(s => s.done).length;
+                return fold('pv-stage', `<span class="pv-main"><b>${esc(g.name)}</b><span class="pv-seg" aria-hidden="true">${g.items.map(s => `<i class="${s.done ? 'on' : ''}"></i>`).join('')}</span></span><span class="pv-end"><small>${n} от ${g.items.length}</small></span>`,
+                  `<ul class="pv-skills">${g.items.map(s => `<li class="${s.done ? 'on' : ''}"><span class="pv-tick">${s.done ? I.check : ''}</span><span>${esc(s.name)}</span>${s.done && s.achievedDate ? `<small>${fmtShort(s.achievedDate).split(' ')[1]}</small>` : ''}</li>`).join('')}</ul>`); }).join('')}</div>`) : ''}
+
+              ${(d.achievements || []).length ? sec('Награди', `${d.achievements.length}`, `<div class="pv-stack">${d.achievements.map(a => `
+                <div class="ach"><div class="ach-ico">${a.icon || '🏅'}</div>
+                  <div class="ach-main"><div class="n">${esc(a.name)}</div>${a.reward ? `<div class="r">Награда: ${esc(a.reward)}</div>` : ''}${a.note ? `<div class="subtle small">${esc(a.note)}</div>` : ''}</div>
+                  <div class="ach-date">${fmtDate(a.awardedDate)}</div></div>`).join('')}</div>`) : ''}
+
+              ${(d.competitions || []).length ? sec('Състезания', `${d.competitions.length}`, `<div class="pv-stack">${d.competitions.map(k => `
+                <div class="comp"><div class="comp-medal">${k.place && k.place > 3 ? `<span>${k.place}</span>` : medal(k.place)}</div>
+                  <div class="comp-main"><b>${esc(k.eventName)}</b><small>${fmtDate(k.eventDate)}${k.location ? ' · ' + esc(k.location) : ''}</small>
+                    ${k.discipline ? `<div class="comp-res">${esc(k.discipline)}${k.timeText ? ` · <b>${esc(k.timeText)}</b>` : ''}${k.place ? ` · ${k.place} място` : ''}${k.isPB ? ' <span class="tag tag-pb">Личен рекорд</span>' : ''}</div>` : ''}
+                    ${k.results ? `<div class="subtle small">${esc(k.results)}</div>` : ''}</div></div>`).join('')}</div>`) : ''}
+
+              ${pr ? sec('Напредък', fmtDate(pr.assessmentDate), `<div class="pv-card pv-pad">
+                ${bar('Сила', pr.physStrength, prev?.physStrength)}${bar('Гъвкавост', pr.physFlexibility, prev?.physFlexibility)}${bar('Издръжливост', pr.physEndurance, prev?.physEndurance)}${bar('Координация', pr.physCoordination, prev?.physCoordination)}
+                ${pr.nextGoals ? `<dl class="pv-facts">${fact('Следваща цел', esc(pr.nextGoals))}</dl>` : ''}</div>`) : ''}
+
+              ${c.goals ? sec('Цели', '', `<div class="pv-card pv-pad"><p class="pv-text">${esc(c.goals)}</p></div>`) : ''}
+            </div>
+          </div>
+          <p class="pv-foot">Здравните данни и вътрешните бележки на треньорите не се показват тук.</p>
         </div>
-
-        ${notes.length ? `<h2 class="p-h">От треньора</h2>
-          <div class="p-notes rise">${notes.map(n => `<div class="p-note"><small>${esc(fmtShort(n.sessionDate))} · ${esc(String(n.coachName).split(' ')[0])}${n.mood ? ' · ' + (MOOD_EMOJI[n.mood] || '') : ''}</small><p>${esc(n.parentNote)}</p></div>`).join('')}</div>` : ''}
-
-        <h2 class="p-h">Умения <span class="badge">${doneSkills.length}/${skills.length}</span></h2>
-        <div class="card card-pad rise">
-          ${nextSkills.length ? `<p class="subtle" style="margin-bottom:14px">Следва: ${nextSkills.map(s => `<b>${s.icon} ${esc(s.name)}</b>`).join(', ')}</p>` : ''}
-          ${Object.keys(stages).sort().map(k => `<div class="sk-stage"><div class="sk-stage-h"><span class="sk-no">${k}</span><b>${esc(stages[k].name)}</b><small>${stages[k].items.filter(s => s.done).length}/${stages[k].items.length}</small></div>
-            <div class="sk-grid">${stages[k].items.map(s => `<div class="sk ${s.done ? 'done' : 'locked'}"><span class="sk-ico">${s.icon}</span><span class="sk-n">${esc(s.name)}</span>${s.done ? `<span class="sk-sub">${I.check} ${fmtShort(s.achievedDate)}</span>` : ''}</div>`).join('')}</div></div>`).join('') || '<p class="subtle">Скоро.</p>'}
-        </div>
-
-        <h2 class="p-h">Награди 🏆</h2>
-        ${(d.achievements || []).length ? `<div class="stagger" style="display:grid;gap:12px">${d.achievements.map(a => `
-          <div class="ach"><div class="ach-ico">${a.icon || '🏅'}</div>
-            <div class="ach-main"><div class="n">${esc(a.name)}</div>${a.reward ? `<div class="r">🎁 ${esc(a.reward)}</div>` : ''}${a.note ? `<div class="subtle small">„${esc(a.note)}"</div>` : ''}</div>
-            <div class="ach-date">${fmtDate(a.awardedDate)}</div></div>`).join('')}</div>`
-          : emptyState(I.trophy, 'Още няма награди', 'Скоро ще дойдат! 💪')}
-
-        ${(d.competitions || []).length ? `<h2 class="p-h">Състезания</h2><div class="stagger" style="display:grid;gap:12px">${d.competitions.map(k => `
-          <div class="comp"><div class="comp-medal">${k.place && k.place > 3 ? `<span>${k.place}</span>` : medal(k.place)}</div>
-            <div class="comp-main"><b>${esc(k.eventName)}</b><small>${fmtDate(k.eventDate)}${k.location ? ' · ' + esc(k.location) : ''}</small>
-              ${k.discipline ? `<div class="comp-res">${esc(k.discipline)}${k.timeText ? ` · <b>${esc(k.timeText)}</b>` : ''}${k.place ? ` · ${k.place} място` : ''}${k.isPB ? ' <span class="tag tag-pb">Личен рекорд</span>' : ''}</div>` : ''}
-              ${k.results ? `<div class="subtle small">${esc(k.results)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
-
-        ${pr ? `<h2 class="p-h">Напредък</h2><div class="card card-pad rise">
-          <div class="pc-head"><strong>${esc(pr.periodLabel || 'Оценка')}</strong><span class="subtle">${fmtDate(pr.assessmentDate)}</span></div>
-          ${bar('Сила', pr.physStrength, prev?.physStrength)}${bar('Гъвкавост', pr.physFlexibility, prev?.physFlexibility)}${bar('Издръжливост', pr.physEndurance, prev?.physEndurance)}${bar('Координация', pr.physCoordination, prev?.physCoordination)}
-          ${pr.nextGoals ? `<hr class="divider"><div class="info-item"><div class="k">Следваща цел</div><div class="v">${esc(pr.nextGoals)}</div></div>` : ''}
-        </div>` : ''}
-
-        ${c.goals ? `<div class="card card-pad rise" style="margin-top:20px"><div class="info-item"><div class="k">Цели</div><div class="v">${esc(c.goals)}</div></div></div>` : ''}
-
-        <p class="subtle small" style="text-align:center;margin-top:26px">Здравните данни и вътрешните бележки на треньорите не се показват тук.</p>
       </div>`;
-    $$('.p-more').forEach(b => b.onclick = () => { $$('[hidden]', b.parentElement).forEach(x => { x.hidden = false; }); b.remove(); });
+
+    // Минали тренировки: по няколко наведнъж, всяка се отваря с натискане
+    const box = $('#pvHist'), moreB = $('#pvMore');
+    let shown = 0;
+    const addMore = () => {
+      const from = shown; shown = Math.min(hist.length, shown ? shown + HIST_STEP * 2 : HIST_STEP);
+      box.insertAdjacentHTML('beforeend', hist.slice(from, shown).map(training).join(''));
+      const left = hist.length - shown;
+      moreB.hidden = !left; moreB.textContent = 'Покажи още';
+      if (from) $$('.pv-row', box)[from]?.focus({ preventScroll: true });
+    };
+    if (box) { addMore(); moreB.onclick = addMore; }
+
+    $('.pv').addEventListener('click', (e) => {
+      const b = e.target.closest('.pv-row'); if (!b) return;
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', open);
+      b.nextElementSibling.hidden = !open;
+    });
     $('#pOut').onclick = () => { store.del(KEY_DATA); store.del(KEY_CREDS); navigate('/login?parent'); };
     requestAnimationFrame(() => setTimeout(() => $$('.prog-fill').forEach(f => f.style.width = f.dataset.w + '%'), 60));
   }

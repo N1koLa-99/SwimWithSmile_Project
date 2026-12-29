@@ -640,9 +640,6 @@ body.menu-open { overflow: hidden; }
 }
 
 /* --- родителски изглед --- */
-.parent-top { background: linear-gradient(150deg, var(--deep), var(--navy) 60%, var(--brand)); color:#fff; padding: calc(16px + env(safe-area-inset-top, 0px)) clamp(16px,4vw,34px) 16px; display:flex; align-items:center; gap:14px; }
-.parent-top .brand-name { color:#fff; }
-.parent-top .brand-name span { color: var(--sky-200); }
 .reward-tag { display:inline-flex; align-items:center; gap:6px; font-weight:700; font-size:.8rem; color:#6b4a05; background: linear-gradient(135deg,#FFE29A,var(--gold)); padding:5px 12px; border-radius: var(--r-pill); }
 
 /* --- качване на снимка --- */

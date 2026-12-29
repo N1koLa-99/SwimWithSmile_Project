@@ -756,7 +756,6 @@ body.menu-open .menu-sheet nav button { translate: none; opacity: 1; }
 .aqua-bg { background: radial-gradient(1100px 600px at 90% -12%, #DCEBFF, transparent 60%), radial-gradient(900px 600px at -10% 110%, #E8F6FF, transparent 55%), var(--paper); }
 .topbar { gap: 22px; }
 .topbar .nav a { font-family: var(--font-head); font-weight: 700; }
-.wrap-parent { max-width: 880px; }
 
 .team-hero {
   position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(220px, 300px); gap: 24px; align-items: center;

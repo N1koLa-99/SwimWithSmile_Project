@@ -2508,6 +2508,15 @@ function actParentDashboard_(p) {
     return h.sessionDate > todayS || (h.sessionDate === todayS && h.attended !== true && h.attended !== false && minutes_(h.startTime) + h.durationMin > nowMin);
   };
   var past = history.filter(function (h) { return !ahead(h); });
+  // Един и същ час, въведен два пъти (ръчно и от календара): неотбелязаният, който се застъпва с отбелязан, е повторение
+  past = past.filter(function (h) {
+    if (h.attended === true || h.attended === false || h.status === 'cancelled') return true;
+    var a = minutes_(h.startTime);
+    return !past.some(function (o) {
+      var b = minutes_(o.startTime);
+      return (o.attended === true || o.attended === false) && o.status !== 'cancelled' && o.sessionDate === h.sessionDate && a < b + o.durationMin && b < a + h.durationMin;
+    });
+  });
   var taken = {};
   history.forEach(function (h) { taken[h.sessionDate + '|' + minutes_(h.startTime)] = 1; });
   var upcoming = history.filter(function (h) { return ahead(h) && h.status !== 'cancelled'; })
