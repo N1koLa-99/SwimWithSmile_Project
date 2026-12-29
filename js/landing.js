@@ -9,7 +9,7 @@
    ============================================================ */
 (() => {
   const S = window.__SWS;
-  const { app, route, navigate, toast, err, modal, closeModal, onLeave, logoMark, openConfig,
+  const { app, route, navigate, toast, err, modal, closeModal, onLeave, ico, emblem, MOOD_EMOJI, logoMark, openConfig,
     shell, guard, I, esc, $, $$, initials } = S;
 
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -239,8 +239,8 @@
         <div class="ph-card-t">Басейн · Група „Делфини“</div>
         <div class="ph-avs"><span>А</span><span>Б</span><span>К</span><span>М</span><em>+3</em></div>
       </div>
-      <div class="ph-row"><span class="ph-ok">${I.check}</span><div><b>Ани</b><small>6×25 крака гръб · 😄</small></div></div>
-      <div class="ph-row"><span class="ph-ok">${I.check}</span><div><b>Бобо</b><small>Скок от блок · 🙂</small></div></div>
+      <div class="ph-row"><span class="ph-ok">${I.check}</span><div><b>Ани</b><small>6×25 крака гръб · ${MOOD_EMOJI['много добро']}</small></div></div>
+      <div class="ph-row"><span class="ph-ok">${I.check}</span><div><b>Бобо</b><small>Скок от блок · ${MOOD_EMOJI['добро']}</small></div></div>
       <div class="ph-tabbar"><i class="on">${I.cal}</i><i>${I.kids}</i><i>${I.trophy}</i><i>${I.team}</i></div>`;
   }
 
@@ -253,8 +253,8 @@
       <div class="pp-bar"><span>Координация</span><em>64%</em><i style="--w:64%"></i></div>
       <div class="pp-bar"><span>Сила</span><em>58%</em><i style="--w:58%"></i></div>
       <div class="pp-sec">Постижения</div>
-      <div class="pp-ach"><span>🏊</span><div><b>Първи 25 метра</b><small>🎁 стикер</small></div></div>
-      <div class="pp-ach"><span>🚀</span><div><b>Скок от стартов блок</b><small>🎁 медал</small></div></div>
+      <div class="pp-ach"><span>${ico('swim')}</span><div><b>Първи 25 метра</b><small>стикер</small></div></div>
+      <div class="pp-ach"><span>${ico('dive')}</span><div><b>Скок от стартов блок</b><small>медал</small></div></div>
       <div class="pp-sec">Последни тренировки</div>
       <div class="pp-ach pp-hist"><span>${I.cal}</span><div><b>14 окт · 17:00</b><small>водена от Доника</small></div></div>`;
   }
@@ -357,8 +357,8 @@
                   <div class="phone-screen">${phoneCoachUI()}</div>
                   <div class="phone-glare"></div>
                 </div>
-                <div class="float-card fc-ach"><span class="fc-ico gold">🏅</span><div><small>Нова награда</small><b>Бобо · Първи 25 метра</b></div></div>
-                <div class="float-card fc-note"><span class="fc-av c-b">Д</span><div><small>Доника · преди 2 мин</small><b>Ани доплува 25 м без дъска! 🎉</b></div></div>
+                <div class="float-card fc-ach"><span class="fc-ico gold">${ico('medal')}</span><div><small>Нова награда</small><b>Бобо · Първи 25 метра</b></div></div>
+                <div class="float-card fc-note"><span class="fc-av c-b">Д</span><div><small>Доника · преди 2 мин</small><b>Ани доплува 25 м без дъска!</b></div></div>
                 <div class="float-card fc-prog"><div class="fc-prog-h"><small>Издръжливост</small><span class="trend-chip">${I.up}8%</span></div><b>72%</b><div class="fc-track"><i></i></div></div>
               </div>
             </div>
@@ -423,7 +423,7 @@
                 <div class="mini-log" aria-hidden="true">
                   <div class="ml-seg"><span class="on">${I.check} Присъства</span><span>Отсъства</span></div>
                   <div class="ml-field"><small>Какво плува</small><p>6×25 крака гръб, дишане настрани<span class="caret"></span></p></div>
-                  <div class="ml-moods"><span>😄</span><span class="on">🙂</span><span>😐</span><span>😴</span></div>
+                  <div class="ml-moods">${['много добро', 'добро', 'неутрално', 'умора'].map((m, i) => `<span class="${i === 1 ? 'on' : ''}">${MOOD_EMOJI[m]}</span>`).join('')}</div>
                 </div>
               </article>
 
@@ -437,7 +437,7 @@
 
               <article class="tile tile-ach" data-reveal="up" style="--d:.08s" data-tilt="6">
                 <div class="tile-txt"><span class="tile-k">${I.trophy} Нива и точки</span><h3>От „Капка“ до „Кит“</h3><p>Свалихме коланчето? Без плавници? Всяко умение носи точки и ново ниво. Децата го обожават.</p></div>
-                <div class="medals" aria-hidden="true"><span>🏊</span><span>🥇</span><span>🚀</span><span>🐬</span><span>🔥</span></div>
+                <div class="medals" aria-hidden="true">${['drop', 'frog', 'fish', 'dolphin', 'shark'].map(k => emblem(k)).join('')}</div>
               </article>
 
               <article class="tile tile-card" data-reveal="up" style="--d:.16s" data-tilt="6">
@@ -471,10 +471,10 @@
             </div>
             <div class="chat" data-reveal="stagger" aria-hidden="true">
               <div class="chat-day">Днес · 17:45</div>
-              <div class="msg msg-b" style="--i:0"><span class="fc-av c-b">Д</span><div><small>Доника · Тренировка 17:00</small><p>Ани доплува 25 м без дъска 🎉 Дишането настрани още е трудно.</p></div></div>
+              <div class="msg msg-b" style="--i:0"><span class="fc-av c-b">Д</span><div><small>Доника · Тренировка 17:00</small><p>Ани доплува 25 м без дъска. Дишането настрани още е трудно.</p></div></div>
               <div class="msg msg-a" style="--i:1"><span class="fc-av c-a">Н</span><div><small>Никола</small><p>Супер! В четвъртък ще я пробваме на гръб с дъска под главата.</p></div></div>
-              <div class="msg msg-sys" style="--i:2"><span>🏅</span><p><b>Ани</b> получи „Първи 25 метра“ · 🎁 стикер</p></div>
-              <div class="msg msg-b" style="--i:3"><span class="fc-av c-b">Д</span><div><small>Доника</small><p>Бобо днес беше уморен 😴, пробвай по-леко в четвъртък.</p></div></div>
+              <div class="msg msg-sys" style="--i:2"><span>${ico('medal')}</span><p><b>Ани</b> получи „Първи 25 метра“ · стикер</p></div>
+              <div class="msg msg-b" style="--i:3"><span class="fc-av c-b">Д</span><div><small>Доника</small><p>Бобо днес беше уморен, пробвай по-леко в четвъртък.</p></div></div>
             </div>
           </div>
         </section>
@@ -510,10 +510,10 @@
               <p class="sec-lead" data-reveal="up">Децата със специални образователни потребности имат нужда от постоянство, търпение и малки победи. SwimWithSmile помага да не изпуснеш нито едно от трите.</p>
             </div>
             <div class="sop-cards" data-reveal="up" style="--d:.1s">
-              <div><span>🚩</span><b>Сигнал при пропуски</b><p>Две поредни отсъствия — и виждаш червен флаг в „Днес“. Обаждаш се навреме.</p></div>
-              <div><span>⚠️</span><b>Предупреждение навсякъде</b><p>Епилепсия, алергия, страх от вода — вижда се до името на детето на всяка тренировка.</p></div>
-              <div><span>🫧</span><b>Малки стъпки = победи</b><p>„Издишва под водата“ е умение с точки. Детето вижда, че расте.</p></div>
-              <div><span>📞</span><b>Спешен телефон</b><p>Родителят е на едно докосване от картона — без търсене в тетрадки.</p></div>
+              <div><span>${ico('flag')}</span><b>Сигнал при пропуски</b><p>Две поредни отсъствия — и виждаш червен флаг в „Днес“. Обаждаш се навреме.</p></div>
+              <div><span>${ico('warning')}</span><b>Предупреждение навсякъде</b><p>Епилепсия, алергия, страх от вода — вижда се до името на детето на всяка тренировка.</p></div>
+              <div><span>${ico('bubbles')}</span><b>Малки стъпки = победи</b><p>„Издишва под водата“ е умение с точки. Детето вижда, че расте.</p></div>
+              <div><span>${ico('phone')}</span><b>Спешен телефон</b><p>Родителят е на едно докосване от картона — без търсене в тетрадки.</p></div>
             </div>
           </div>
         </section>
@@ -585,14 +585,14 @@
         <div class="container foot-in">
           <div class="foot-brand">
             <a class="brand" href="#/" data-go="top">${logoMark(34)}<span class="brand-name">Swim<span>With</span>Smile</span></a>
-            <p>Направено с 💙 от треньори по плуване, за треньори по плуване.</p>
+            <p>Направено от треньори по плуване, за треньори по плуване.</p>
           </div>
           <div class="foot-cols">
             <div><b>Продукт</b>${NAV.slice(0, 4).map(([id, l]) => `<button type="button" data-go="${id}">${l}</button>`).join('')}</div>
             <div><b>Профил</b><a href="#/register">Създай отбор</a><a href="#/login">Вход за треньори</a><a href="#/login?parent">Родителски достъп</a></div>
           </div>
         </div>
-        <div class="container foot-bottom"><span>© ${new Date().getFullYear()} SwimWithSmile</span><span>Плувай с усмивка 🌊</span></div>
+        <div class="container foot-bottom"><span>© ${new Date().getFullYear()} SwimWithSmile</span><span>Плувай с усмивка</span></div>
       </footer>`;
 
     bindSiteNav();
@@ -966,7 +966,7 @@
 
       <div class="team-grid">
         <section class="card card-pad rise" style="animation-delay:.15s">
-          <div class="card-section-title"><span class="ico">🏊</span>Басейн</div>
+          <div class="card-section-title"><span class="ico">${ico('swim')}</span>Басейн</div>
           <p class="subtle" style="margin-bottom:12px">По нея се смятат метрите: 4x6 = 4 пъти по 6 дължини.</p>
           <div class="pool-row">
             <input class="input" id="poolLen" type="number" min="5" max="100" step="0.5" inputmode="decimal" value="${t.poolLength || 25}" ${t.isOwner ? '' : 'disabled'} aria-label="Дължина на басейна в метри"><span>метра</span>
@@ -989,7 +989,7 @@
         ${t.isOwner ? '' : '<p class="hint" style="margin-top:8px">Само собственикът на отбора може да го включи или изключи.</p>'}
       </section>
       ${t.isOwner ? `<section class="card card-pad rise demo-card">
-        <div class="card-section-title"><span class="ico">🧪</span>Примерни данни</div>
+        <div class="card-section-title"><span class="ico">${ico('science')}</span>Примерни данни</div>
         ${t.hasDemo
           ? `<p class="subtle">Има 14 примерни плувци. Махни ги, когато започнеш.</p>
              <button class="btn btn-ghost btn-sm" id="demoDel">${I.trash} Махни примерните</button>`

@@ -5,7 +5,7 @@
   const S = window.__SWS;
   const { shell, guard, modal, closeModal, ask, toast, err, navigate, route, busy, copyText, loading, emptyState, avatar,
     I, esc, $, $$, initials, fmtDate, fmtShort, fmtTime, ageFrom, toDateInput, parseD, todayStr, telHref, plural,
-    MONTHS, DOW, MOODS, MOOD_EMOJI, GENDERS } = S;
+    MONTHS, DOW, MOODS, MOOD_EMOJI, GENDERS, ico, icoKey, emblem, prizePic } = S;
 
   const GROUP_COLORS = ['#1F73E0', '#12805a', '#F5883C', '#8B5CF6', '#EF5F6B', '#14B8A6', '#D97706', '#EC4899', '#0EA5E9', '#64748B'];
   const pctClass = (p) => p == null ? '' : p >= 80 ? 'good' : p >= 60 ? 'mid' : 'low';
@@ -86,7 +86,7 @@
           ${k.specialNeeds ? '<span class="tag tag-sop">СОП</span>' : ''}
           ${k.absStreak >= 2 ? `<span class="tag tag-warn">${k.absStreak}× отс.</span>` : ''}
         </span>
-        <span class="kc-lvl"><span class="lvl-ico">${lvl.icon || '💧'}</span><b>${esc(lvl.name || 'Капка')}</b><span class="lvl-bar"><i style="width:${lvl.progress || 0}%"></i></span><small>${k.points || 0} т.</small></span>
+        <span class="kc-lvl">${emblem(lvl.icon, 'lvm-s')}<b>${esc(lvl.name || 'Капка')}</b><span class="lvl-bar"><i style="width:${lvl.progress || 0}%"></i></span><small>${k.points || 0} т.</small></span>
       </span>
       ${k.pct != null ? `<span class="pct ${pctClass(k.pct)}" title="Посещаемост (30 дни)">${k.pct}%</span>` : ''}
     </button>`;
@@ -139,21 +139,21 @@
           </div>
         </div>
         <div class="ph2-stats ${st.meters ? 'has-m' : ''}">
-          <div class="lvl-card"><span class="lvl-big">${lvl.icon || '💧'}</span><div><small>Ниво ${lvl.no || 1}</small><b>${esc(lvl.name || 'Капка')}</b>
+          <div class="lvl-card">${emblem(lvl.icon, 'lvm-l')}<div><small>Ниво ${lvl.no || 1}</small><b>${esc(lvl.name || 'Капка')}</b>
             <span class="lvl-bar lvl-bar-lg"><i style="width:${lvl.progress || 0}%"></i></span>
-            <small>${st.points || 0} точки${lvl.next ? ` · още ${lvl.next.min - (st.points || 0)} до ${lvl.next.icon} ${esc(lvl.next.name)}` : ' · най-високо ниво!'}</small></div></div>
+            <small>${st.points || 0} точки${lvl.next ? ` · още ${lvl.next.min - (st.points || 0)} до ${esc(lvl.next.name)}` : ' · най-високо ниво!'}</small></div></div>
           <div class="stat"><b>${st.pct30 != null ? st.pct30 + '%' : st.pct != null ? st.pct + '%' : '—'}</b><small>посещаемост</small></div>
           <div class="stat"><b>${st.streak || 0}</b><small>поредни идвания</small></div>
           <div class="stat"><b>${st.skills || 0}</b><small>умения</small></div>
-          <div class="stat"><b>${st.awards || 0}</b><small>награди</small></div>
+          <div class="stat"><b>${st.awards || 0}</b><small>отличия</small></div>
           ${st.meters ? `<div class="stat" title="${st.meters30 ? S.fmtM(st.meters30) + ' за 30 дни' : ''}"><b>${S.fmtM(st.meters)}</b><small>изплувани</small></div>` : ''}
           ${st.kcal ? `<div class="stat" title="приблизително"><b>≈ ${st.kcal >= 10000 ? Math.round(st.kcal / 1000) + 'k' : st.kcal}</b><small>kcal</small></div>` : ''}
         </div>
       </section>
       ${child.medicalAlert ? `<div class="med-banner rise">${I.alert}<span><b>Внимание:</b> ${esc(child.medicalAlert)}</span></div>` : ''}
-      ${st.absStreak >= 2 ? `<div class="note warn rise">🚩 Отсъства ${st.absStreak} поредни тренировки${child.specialNeeds ? (child.isAdult ? ' — при СОП постоянството е важно, обади се.' : ' — при СОП постоянството е важно, обади се на родителя.') : '.'}</div>` : ''}
+      ${st.absStreak >= 2 ? `<div class="note warn rise">${ico('flag')} Отсъства ${st.absStreak} поредни тренировки${child.specialNeeds ? (child.isAdult ? ' — при СОП постоянството е важно, обади се.' : ' — при СОП постоянството е важно, обади се на родителя.') : '.'}</div>` : ''}
       <div class="tabs" id="tabs" role="tablist">
-        ${[['card', 'Картон'], ['skills', 'Умения'], ['sessions', 'Тренировки'], ['progress', 'Напредък'], ['ach', 'Награди'], ['comp', 'Състезания']]
+        ${[['card', 'Картон'], ['skills', 'Умения'], ['sessions', 'Тренировки'], ['progress', 'Напредък'], ['ach', 'Награди и отличия'], ['comp', 'Състезания']]
           .map(([k, l]) => `<button class="tab" data-t="${k}" role="tab">${l}</button>`).join('')}
       </div>
       <div id="tabView"></div>`;
@@ -191,7 +191,7 @@
 
   function cardTab(c) {
     const today = todayStr();
-    const medState = !c.medicalUntil ? '' : c.medicalUntil < today ? ' ⛔ изтекло' : '';
+    const medState = !c.medicalUntil ? '' : c.medicalUntil < today ? ' (изтекло)' : '';
     return `<div class="card card-pad rise">
       <div class="card-actions">
         <button class="btn btn-primary btn-sm" id="editChild">${I.edit} Редакция</button>
@@ -229,11 +229,11 @@
             <button class="btn btn-ghost btn-sm" id="regen">${I.refresh} Нов код</button>
           </div>
         </div>
-        <p class="subtle small">${c.notifyParent && c.parentEmail ? (c.isAdult ? '✉️ Получава имейл при награда, ново умение и седмично обобщение.' : '✉️ Родителят получава имейл при награда, ново умение и седмично обобщение.') : (c.isAdult ? 'Добави имейл, за да получава известия.' : 'Добави имейл на родителя, за да получава известия.')}
+        <p class="subtle small">${c.notifyParent && c.parentEmail ? (c.isAdult ? 'Получава имейл при награда, ново умение и седмично обобщение.' : 'Родителят получава имейл при награда, ново умение и седмично обобщение.') : (c.isAdult ? 'Добави имейл, за да получава известия.' : 'Добави имейл на родителя, за да получава известия.')}
           ${c.consentDate ? ` · Съгласие за данните: ${fmtDate(c.consentDate)}` : ' · <b style="color:#B45309">Няма отбелязано съгласие за личните данни.</b>'}</p>
       </div>
       <div class="danger-zone">
-        <button class="btn btn-ghost btn-sm" id="archChild">${c.isActive ? '📦 Архивирай (спря да тренира)' : '♻️ Върни като активен'}</button>
+        <button class="btn btn-ghost btn-sm" id="archChild">${c.isActive ? ico('archive') + ' Архивирай (спря да тренира)' : ico('restore') + ' Върни като активен'}</button>
         <button class="btn btn-ghost btn-sm" id="delChild" style="color:var(--red)">${I.trash} Изтрий завинаги</button>
       </div>
     </div>`;
@@ -276,12 +276,12 @@
     const done = list.filter(s => s.done).length;
     host.innerHTML = `<div class="card card-pad rise">
       <div class="sk-head"><div><b>${done} от ${list.length}</b> умения</div><span class="lvl-bar lvl-bar-lg"><i style="width:${Math.round(done / list.length * 100)}%"></i></span></div>
-      <p class="hint" style="margin-bottom:16px">Докосни умение, когато плувецът го постигне — точките и нивото се смятат сами, а известието отива по имейл.</p>
+      <p class="hint" style="margin-bottom:16px">Докосни умение, когато плувецът го постигне. Точките, нивото и наградите се смятат сами.</p>
       ${Object.keys(stages).sort().map(k => {
         const st = stages[k]; const d = st.items.filter(s => s.done).length;
         return `<div class="sk-stage"><div class="sk-stage-h"><span class="sk-no">${k}</span><b>${esc(st.name)}</b><small>${d}/${st.items.length}</small></div>
           <div class="sk-grid">${st.items.map(s => `<button class="sk ${s.done ? 'done' : ''}" data-sk="${s.id}" aria-pressed="${s.done}">
-            <span class="sk-ico">${s.icon}</span><span class="sk-n">${esc(s.name)}</span>
+            <span class="sk-ico">${ico(s.icon, s.name)}</span><span class="sk-n">${esc(s.name)}</span>
             <span class="sk-sub">${s.done ? `${I.check} ${fmtShort(s.achievedDate)}` : `+${s.points} т.`}</span></button>`).join('')}</div></div>`;
       }).join('')}
     </div>`;
@@ -291,8 +291,8 @@
       b.classList.toggle('done'); b.classList.add('pop');
       try {
         const r = await API.toggleSkill(child.id, s.id);
-        toast(r.done ? `🎉 ${s.name} · +${s.points} т.` : 'Махнато', 'ok');
-        skillsTab(child, host);
+        toast(r.done ? `${s.name}: +${s.points} точки` : 'Махнато', 'ok');
+        if (r.news && r.news.length) celebrate(r.news, reloadChild); else skillsTab(child, host);
       } catch (e) { b.classList.toggle('done'); err(e); }
     });
   }
@@ -311,10 +311,10 @@
     const row = h => `<button class="hrow ${h.status === 'cancelled' ? 'is-cancelled' : ''}" data-sid="${h.sessionId}">
       <span class="hrow-att ${h.attended === true ? 'y' : h.attended === false ? 'n' : ''}">${h.attended === true ? I.check : h.attended === false ? I.x : '·'}</span>
       <span class="hrow-main"><b>${esc(fmtShort(h.sessionDate))} · ${fmtTime(h.startTime)}</b>
-        <small>${esc(h.groupName || '')}${h.groupName ? ' · ' : ''}${esc(h.coachName)}${h.mood ? ' · ' + (MOOD_EMOJI[h.mood] || '') : ''}${h.meters ? ` · 🏊 ${S.fmtM(h.meters)}${h.kcal ? ` · 🔥 ${h.kcal}` : ''}` : ''}</small>
+        <small>${esc(h.groupName || '')}${h.groupName ? ' · ' : ''}${esc(h.coachName)}${h.mood ? ' · ' + (MOOD_EMOJI[h.mood] || '') : ''}${h.meters ? ` · ${ico('swim')} ${S.fmtM(h.meters)}${h.kcal ? ` · ${ico('fire')} ${h.kcal}` : ''}` : ''}</small>
         ${h.swamWhat ? `<span class="hrow-t"><b>Плува:</b> ${esc(h.swamWhat)}</span>` : ''}
         ${h.dailyProgress ? `<span class="hrow-t"><b>Постигна:</b> ${esc(h.dailyProgress)}</span>` : ''}
-        ${h.parentNote ? `<span class="hrow-t hrow-p">✉️ ${esc(h.parentNote)}</span>` : ''}</span>
+        ${h.parentNote ? `<span class="hrow-t hrow-p">${ico('mail')} ${esc(h.parentNote)}</span>` : ''}</span>
       ${I.chevR}</button>`;
     return `<div class="card card-pad rise">
       ${marked.length ? `<div class="att-strip" title="Последните ${Math.min(30, marked.length)} тренировки">${marked.slice(0, 30).reverse().map(h => `<i class="${h.attended ? 'y' : 'n'}" title="${fmtShort(h.sessionDate)}"></i>`).join('')}</div>
@@ -394,73 +394,146 @@
     };
   }
 
-  /* ---------- Награди ---------- */
+  /* ---------- Награди (по ниво/точки) и отличия на един плувец ---------- */
+  const needText = (z, boot) => { const l = z.levelNo && (boot?.levels || [])[z.levelNo - 1]; return l ? `Ниво ${z.levelNo}, ${esc(l.name)} · ${z.need} точки` : `${z.need} точки`; };
   async function achTab(c) {
     const list = await API.childAchievements(c.id) || [];
-    const add = `<button class="btn btn-primary btn-sm" id="awardBtn" style="margin-bottom:16px">${I.trophy} Дай награда</button>`;
-    if (!list.length) return add + emptyState(I.trophy, 'Още няма награди', 'Първата награда е най-запомняща се!');
-    return add + `<div class="stagger" style="display:grid;gap:12px">${list.map(a => `
+    const boot = API.peekBoot(), pts = (c.stats || {}).points || 0, prizes = c.prizes || [];
+    const nextId = (prizes.find(z => !z.reached && !z.given) || {}).id;
+    return `<button class="btn btn-primary btn-sm" id="awardBtn" style="margin-bottom:18px">${I.plus} Отбележи постижение</button>
+      <h3 class="h-sm">Награди</h3>
+      ${prizes.length ? `<div class="pz-rows">${prizes.map(z => `
+        <div class="pz-row ${z.given ? 'given' : z.reached ? 'won' : ''}">${prizePic(z)}
+          <div class="pz-main"><b>${esc(z.name)}</b><small>${needText(z, boot)}</small>
+            ${z.id === nextId ? `<span class="lvl-bar lvl-bar-lg"><i style="width:${Math.min(100, Math.round(pts / z.need * 100))}%"></i></span>` : ''}</div>
+          ${z.given ? `<span class="pz-end"><span class="tag tag-ok">Връчена ${fmtShort(z.givenDate).split(' ')[1]}</span><button class="x-btn" data-undo="${z.id}" aria-label="Отбележи ${esc(z.name)} като невръчена" title="Не е връчена">${I.refresh}</button></span>`
+            : z.reached ? `<button class="btn btn-sun btn-sm" data-give="${z.id}">${I.check} Връчи</button>`
+            : `<small class="pz-left">още ${z.need - pts} т.</small>`}</div>`).join('')}</div>`
+        : `<p class="subtle">Още няма награди за ниво. <a class="lnk" href="#/app/achievements">Добави ги тук</a></p>`}
+      <h3 class="h-sm" style="margin-top:24px">Отличия</h3>
+      ${list.length ? `<div class="stagger" style="display:grid;gap:12px">${list.map(a => `
       <div class="ach">
-        <div class="ach-ico">${a.icon || '🏅'}</div>
-        <div class="ach-main"><div class="n">${esc(a.name)}</div>${a.reward ? `<div class="r">🎁 ${esc(a.reward)}</div>` : ''}${a.note ? `<div class="subtle small">„${esc(a.note)}"</div>` : ''}</div>
+        <div class="ach-ico">${ico(a.icon, a.name, 'medal')}</div>
+        <div class="ach-main"><div class="n">${esc(a.name)}</div>${a.reward ? `<div class="r">${esc(a.reward)}</div>` : ''}${a.note ? `<div class="subtle small">„${esc(a.note)}"</div>` : ''}</div>
         <div style="text-align:right"><div class="ach-date">${fmtDate(a.awardedDate)}</div>
-          <button class="x-btn" data-un="${a.id}" title="Махни" aria-label="Махни наградата">${I.trash}</button></div>
-      </div>`).join('')}</div>`;
+          <button class="x-btn" data-un="${a.id}" title="Махни" aria-label="Махни отличието">${I.trash}</button></div>
+      </div>`).join('')}</div>` : '<p class="subtle">Още няма отличия.</p>'}`;
   }
   function bindAchTab(c) {
-    const b = $('#awardBtn'); if (b) b.onclick = () => bulkAward([c.id], () => renderTab('ach', c));
+    const b = $('#awardBtn'); if (b) b.onclick = () => quickMark({ only: [c.id], after: reloadChild });
+    $$('[data-give]').forEach(x => x.onclick = async () => {
+      busy(x, true, '…');
+      try { await API.givePrize(c.id, x.dataset.give); toast('Отбелязана като връчена', 'ok'); reloadChild(); } catch (e) { busy(x, false); err(e); }
+    });
+    $$('[data-undo]').forEach(x => x.onclick = async () => {
+      if (!await ask('Не е връчена', 'Да върна ли наградата в „За връчване"?', 'Да')) return;
+      try { await API.undoPrize(c.id, x.dataset.undo); reloadChild(); } catch (e) { err(e); }
+    });
     $$('[data-un]').forEach(x => x.onclick = async () => {
-      if (!await ask('Махане', 'Да махна ли тази награда?', 'Махни', true)) return;
-      try { await API.removeAward(x.dataset.un); toast('Махнато', 'ok'); renderTab('ach', c); } catch (e) { err(e); }
+      if (!await ask('Махане', 'Да махна ли това отличие?', 'Махни', true)) return;
+      try { await API.removeAward(x.dataset.un); toast('Махнато', 'ok'); reloadChild(); } catch (e) { err(e); }
     });
   }
 
-  // Награда за един или няколко плувци наведнъж
-  async function bulkAward(preselect = [], after) {
+  /* ---------- Отбележи постижение: едно умение или отличие за един или няколко плувци ----------
+     only: само тези плувци; after: след запис; back: накъде води затварянето (напр. тренировката) */
+  const qmLast = { kind: 'skill', id: '' };
+  async function quickMark({ only = null, date = '', after, back } = {}) {
     let boot;
+    // след току-що отбелязано умение кешът може да е стар → взимаме свежо, но показваме веднага каквото има
     try { boot = await API.getBoot(); } catch (e) { return err(e); }
-    const defs = boot.achievements || [];
-    if (!defs.length) { toast('Първо създай награди в „Клуб → Награди"', 'err'); return navigate('/app/achievements'); }
-    const kids = boot.children || [], groups = boot.groups || [];
-    const sel = new Set(preselect);
-    const single = preselect.length === 1;
-    modal({ title: 'Дай награда', large: !single, body: `
-      <div class="field"><label>Награда</label><div class="achpick" id="achPick">${defs.map((d, i) => `
-        <button type="button" class="ap ${i === 0 ? 'on' : ''}" data-a="${d.id}"><span>${d.icon || '🏅'}</span><b>${esc(d.name)}</b>${d.reward ? `<small>🎁 ${esc(d.reward)}</small>` : ''}</button>`).join('')}</div></div>
-      ${single ? '' : `<div class="field"><label>На кого <span class="subtle" id="selN"></span></label>
-        ${groups.length ? `<div class="fchips" style="margin-bottom:10px">${groups.map(g => `<button type="button" class="fchip" data-gsel="${g.id}" style="--gc:${g.color}"><i></i>${esc(g.name)}</button>`).join('')}</div>` : ''}
-        <div class="pick-list" id="kidPick">${kids.map(k => `<label class="pick"><input type="checkbox" value="${k.id}" ${sel.has(k.id) ? 'checked' : ''}><span>${esc(k.firstName)} ${esc(k.lastName)}</span></label>`).join('')}</div></div>`}
-      <div class="grid-2">${field('Дата', 'a_date', toDateInput(new Date()), 'date')}${field('Бележка (по желание)', 'a_note', '', 'text', 'напр. Смело скочи от блока!')}</div>`,
-      footer: `<button class="btn btn-ghost" data-close>Отказ</button><button class="btn btn-sun" id="a_save">${I.trophy} Дай</button>` });
-    let ach = defs[0].id;
-    $$('#achPick .ap').forEach(b => b.onclick = () => { ach = b.dataset.a; $$('#achPick .ap').forEach(x => x.classList.toggle('on', x === b)); });
-    const count = () => { const n = $('#selN'); if (n) n.textContent = sel.size ? `· избрани ${sel.size}` : ''; };
-    $$('#kidPick input').forEach(i => i.onchange = () => { i.checked ? sel.add(i.value) : sel.delete(i.value); count(); });
-    $$('[data-gsel]').forEach(b => b.onclick = () => {
-      kids.filter(k => k.groupId === b.dataset.gsel).forEach(k => sel.add(k.id));
-      $$('#kidPick input').forEach(i => i.checked = sel.has(i.value)); count();
-    });
-    count();
-    $('#a_save').onclick = async (ev) => {
-      if (!sel.size) return toast('Избери поне един плувец', 'err');
-      busy(ev.currentTarget, true, '…');
-      try {
-        const r = await API.award({ childIds: [...sel], achievementId: ach, awardedDate: $('#a_date').value, note: $('#a_note').value.trim() || null });
-        toast(r.count > 1 ? `🎉 Наградени ${r.count} плувци` : 'Награден! 🎉', 'ok'); closeModal(); if (after) after();
-      } catch (e) { busy(ev.currentTarget, false); err(e); }
+    const kids = (boot.children || []).filter(k => !only || only.includes(k.id));
+    if (!kids.length) return toast('Първо добави плувци', 'err');
+    const groups = (boot.groups || []).filter(g => kids.some(k => k.groupId === g.id));
+    const skills = boot.skills || [], defs = boot.achievements || [], stages = boot.stages || {};
+    const single = kids.length === 1, sel = new Set(single ? [kids[0].id] : []);
+    let kind = qmLast.kind, what = '';
+    modal({ title: 'Отбележи постижение', large: true, body: `
+      <div class="seg-mine qm-seg" role="group" aria-label="Вид"><button type="button" data-k="skill">Умение</button><button type="button" data-k="award">Отличие</button></div>
+      ${single ? `<p class="qm-who">${avatar(kids[0].firstName, kids[0].lastName)}<b>${esc(kids[0].firstName)} ${esc(kids[0].lastName)}</b></p>` : ''}
+      <div id="qmWhat"></div>
+      ${single ? '' : `<div class="qm-kids"><div class="qm-h"><b>Кой го постигна?</b><small id="qmN"></small></div>
+        ${groups.length > 1 ? `<div class="fchips">${groups.map(g => `<button type="button" class="fchip" data-gsel="${g.id}" style="--gc:${g.color}"><i></i>${esc(g.name)}</button>`).join('')}</div>` : ''}
+        <div class="qm-grid" id="qmKids"></div></div>`}
+      <details class="qm-more"><summary>Дата и бележка</summary><div class="grid-2">${field('Дата', 'qm_date', date || todayStr(), 'date')}${field('Бележка (по желание)', 'qm_note', '', 'text', 'напр. Смело скочи от блока!')}</div></details>`,
+      footer: `<button class="btn btn-ghost" id="qmX">Отказ</button><button class="btn btn-primary" id="qmSave">${I.check} Запази</button>` });
+    $('#modal-host .modal').classList.add('modal-tall');
+    const leave = () => { closeModal(); if (back) back(); else if (after) after(); };
+    $('#qmX').onclick = () => { closeModal(); if (back) back(); };
+    const hasIt = (k) => kind === 'skill' && !!what && (k.sk || []).includes(what);
+    const paintKids = () => {
+      kids.forEach(k => { if (hasIt(k)) sel.delete(k.id); else if (single) sel.add(k.id); });
+      const box = $('#qmKids');
+      if (box) {
+        box.innerHTML = kids.map(k => { const h = hasIt(k), on = sel.has(k.id); return `<button type="button" class="qm-kid ${on ? 'on' : ''}" data-id="${k.id}" aria-pressed="${on}" ${h ? 'disabled' : ''}>
+          ${avatar(k.firstName, k.lastName)}<span><b>${esc(k.firstName)}</b><small>${h ? 'вече го може' : esc(k.lastName || '')}</small></span><i class="qm-ck">${on || h ? I.check : ''}</i></button>`; }).join('');
+        $$('.qm-kid', box).forEach(b => b.onclick = () => { const id = b.dataset.id; sel.has(id) ? sel.delete(id) : sel.add(id); paintKids(); });
+        $('#qmN').textContent = sel.size ? `избрани ${sel.size}` : '';
+      }
+      const sv = $('#qmSave');
+      sv.disabled = !what || !sel.size;
+      sv.innerHTML = `${I.check} ${sel.size > 1 ? `Запази за ${sel.size}` : 'Запази'}`;
     };
+    const chip = (x, sub, dis) => `<button type="button" class="qm-item ${what === x.id ? 'on' : ''}" data-w="${x.id}" aria-pressed="${what === x.id}" ${dis ? 'disabled' : ''}><span>${ico(x.icon, x.name, kind === 'skill' ? 'star' : 'medal')}</span><b>${esc(x.name)}</b><small>${sub}</small></button>`;
+    const paintWhat = () => {
+      $$('.qm-seg button').forEach(b => { b.classList.toggle('on', b.dataset.k === kind); b.setAttribute('aria-pressed', b.dataset.k === kind); });
+      const box = $('#qmWhat');
+      if (kind === 'skill') {
+        const all = (s) => kids.every(k => (k.sk || []).includes(s.id));
+        box.innerHTML = skills.length ? [1, 2, 3, 4].map(st => { const items = skills.filter(s => s.stage === st); return items.length ? `<div class="qm-h"><b>${esc(stages[st] || '')}</b></div><div class="qm-items">${items.map(s => chip(s, all(s) ? 'вече го може' : `+${s.points} т.`, all(s))).join('')}</div>` : ''; }).join('')
+          : '<p class="subtle">Няма умения. Добави ги от „Клуб → Умения и нива".</p>';
+      } else {
+        box.innerHTML = defs.length ? `<div class="qm-items">${defs.map(a => chip(a, a.reward ? esc(a.reward) : `+${(boot.points || {}).award || 25} т.`)).join('')}</div>` : '<p class="subtle">Няма отличия. Добави ги от „Клуб → Награди и отличия".</p>';
+      }
+      $$('.qm-item', box).forEach(b => b.onclick = () => {
+        what = b.dataset.w; $$('.qm-item', box).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); paintKids();
+        // на телефон децата са под дългия списък
+        const kb = $('.qm-kids'); if (kb && kb.getBoundingClientRect().top > innerHeight - 220) kb.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      });
+      paintKids();
+    };
+    $$('.qm-seg button').forEach(b => b.onclick = () => { if (kind === b.dataset.k) return; kind = qmLast.kind = b.dataset.k; what = ''; paintWhat(); });
+    $$('[data-gsel]').forEach(b => b.onclick = () => {
+      const g = kids.filter(k => k.groupId === b.dataset.gsel && !hasIt(k)), all = g.every(k => sel.has(k.id));
+      g.forEach(k => all ? sel.delete(k.id) : sel.add(k.id)); paintKids();
+    });
+    paintWhat();
+    $('#qmSave').onclick = async (ev) => {
+      const btn = ev.currentTarget, ids = [...sel], when = $('#qm_date').value || todayStr(), note = $('#qm_note').value.trim() || null;
+      busy(btn, true, 'Запис…');
+      try {
+        const r = kind === 'skill' ? await API.awardSkill({ childIds: ids, skillId: what, date: when, note }) : await API.award({ childIds: ids, achievementId: what, awardedDate: when, note });
+        if (kind === 'skill') kids.forEach(k => { if (ids.includes(k.id)) (k.sk ||= []).push(what); });
+        toast(r.count > 1 ? `Записано за ${r.count} плувци` : 'Записано', 'ok');
+        if (r.news && r.news.length) celebrate(r.news, leave); else leave();
+      } catch (e) { busy(btn, false); err(e); }
+    };
+  }
+
+  // Някой стигна ново ниво или спечели награда
+  function celebrate(news, done) {
+    const fin = () => { closeModal(); if (done) done(); };
+    modal({ title: news.some(n => n.prizes.length) ? 'Спечелена награда' : 'Ново ниво', body: `<div class="cel">${news.map(n => `
+      <div class="cel-row">${n.level ? emblem(n.level.icon, 'lvm-l') : prizePic(n.prizes[0])}
+        <div><b>${esc(n.firstName)} ${esc(n.lastName || '')}</b>
+          ${n.level ? `<p>Ново ниво: ${esc(n.level.name)}</p>` : ''}
+          ${n.prizes.map(z => `<p class="cel-pz">${ico(z.icon, null, 'gift')} Печели: ${esc(z.name)}</p>`).join('')}</div></div>`).join('')}</div>
+      ${news.some(n => n.prizes.length) ? '<p class="hint" style="margin-top:14px">Наградата чака в „За връчване", докато я дадеш.</p>' : ''}`,
+      footer: `<button class="btn btn-primary" id="celOk">Добре</button>` });
+    $('#celOk').onclick = fin;
+    $$('#modal-host [data-close]').forEach(b => b.onclick = fin);
   }
 
   /* ---------- Състезания ---------- */
   const DISCIPLINES = ['25 м свободен стил', '25 м гръб', '25 м бруст', '25 м бътерфлай', '50 м свободен стил', '50 м гръб', '50 м бруст', '50 м бътерфлай', '100 м свободен стил', '100 м съчетано', 'Щафета'];
-  const medal = (p) => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '';
+  const medal = (p) => p >= 1 && p <= 3 ? `<span class="mdl mdl-${p}" role="img" aria-label="${p} място">${ico('podium')}</span>` : '';
   async function compTab(c) {
     const list = await API.childCompetitions(c.id) || [];
     const add = `<button class="btn btn-primary btn-sm" id="addComp" style="margin-bottom:16px">${I.plus} Ново състезание</button>`;
     if (!list.length) return add + emptyState(I.medal, 'Няма състезания', 'Запиши времето и мястото — личните рекорди се отбелязват сами.');
     return add + `<div class="stagger" style="display:grid;gap:12px">${list.map(k => `
       <div class="comp">
-        <div class="comp-medal">${medal(k.place) || (k.place ? `<span>${k.place}</span>` : '🏁')}</div>
+        <div class="comp-medal">${medal(k.place) || (k.place ? `<span>${k.place}</span>` : ico('finish'))}</div>
         <div class="comp-main">
           <b>${esc(k.eventName)}</b>
           <small>${fmtDate(k.eventDate)}${k.location ? ' · ' + esc(k.location) : ''}</small>
@@ -517,8 +590,8 @@
     const filled = (...ks) => ks.some(k => c && c[k]);
     modal({ title: c ? 'Редакция на картон' : 'Нов плувец', large: true, body: `
       <div class="typepick" id="c_type">
-        <button type="button" class="${adult ? '' : 'active'}" data-a="0">🧒 Дете</button>
-        <button type="button" class="${adult ? 'active' : ''}" data-a="1">🧑 Възрастен</button>
+        <button type="button" class="${adult ? '' : 'active'}" data-a="0">${ico('child')} Дете</button>
+        <button type="button" class="${adult ? 'active' : ''}" data-a="1">${ico('person')} Възрастен</button>
       </div>
       <div class="grid-2 keep2">${field('Име *', 'c_fn', c?.firstName ?? preset.firstName, 'text', '', 'autocomplete="off" enterkeyhint="next"')}${field('Фамилия', 'c_ln', c?.lastName, 'text', '', 'autocomplete="off"')}</div>
       <div class="grid-2 keep2">${field('Дата на раждане', 'c_bd', toDateInput(c?.birthDate), 'date')}
@@ -529,7 +602,7 @@
         const sel = c ? c.mainCoachId === x.id : x.id === (API.getUser() || {}).id;
         return `<option value="${esc(x.id)}" ${sel ? 'selected' : ''}>${esc(x.fullName || x.email)}</option>`; }).join('')}</select>
         <span class="hint">Кой тренира този плувец. В „Днес", „График" и „Плувци" можеш да гледаш само своите.</span></div>` : ''}
-      ${field('⚠ Важно за здравето', 'c_alert', c?.medicalAlert, 'text', 'вижда се навсякъде · напр. епилепсия — винаги с треньор')}
+      ${field('Важно за здравето', 'c_alert', c?.medicalAlert, 'text', 'вижда се навсякъде · напр. епилепсия — винаги с треньор')}
 
       <details class="more" ${filled('parentName', 'parentEmail', 'emergencyName', 'emergencyPhone') ? 'open' : ''}><summary>${I.phone} <span data-lbl="contact">Родител и спешна връзка</span></summary>
         <div class="grid-2"><div data-kidonly>${field('Име на родителя', 'c_pn', c?.parentName, 'text', 'напр. Мария Петрова')}</div>${field('Имейл на родителя', 'c_pe', c?.parentEmail, 'email', 'за известия и достъп', 'inputmode="email"')}</div>
@@ -607,8 +680,8 @@
     const tiles = [
       ['/app/groups', I.layers, 'Групи', 'Плувци по групи, дни и час. Тренировка за цялата група с един клик.'],
       ['/app/attendance', I.chart, 'Посещаемост', 'Месечна таблица — кой идва редовно и кой изпуска.'],
-      ['/app/skills', I.ladder, 'Умения и нива', 'Стълбата от умения, точки и нива за всеки плувец.'],
-      ['/app/achievements', I.trophy, 'Награди', 'Медали, тениски, грамоти — ти ги измисляш.'],
+      ['/app/skills', I.ladder, 'Умения и нива', 'Какво учат децата, колко точки носи и до кое ниво води.'],
+      ['/app/achievements', I.trophy, 'Награди и отличия', 'Шапка, тениска, купа: какво печелят децата и при кое ниво.'],
       ['#gcal', I.cal, 'Google Calendar', 'Тренировките автоматично в календара ти.'],
       ['/app/team', I.team, 'Отбор и покани', 'Треньори, покана с линк, басейн.'],
     ];
@@ -625,7 +698,7 @@
       const nc = $('#notifyCard');
       if (!n.enabled) nc.remove();
       else nc.innerHTML = `<div class="card-section-title"><span class="ico">${I.bell}</span>Известия по имейл</div>
-        <p>✅ Включени · от <b>${esc(n.sender)}</b>. Родителите получават имейл при награда, умение и състезание.</p>`;
+        <p>Включени · от <b>${esc(n.sender)}</b>. Родителите получават имейл при награда, отличие, умение и състезание.</p>`;
     } catch {}
   });
 
@@ -764,24 +837,24 @@
         <div class="pts-grid">
           <div><b>+${P.attended || 10}</b><small>за всяко идване</small></div>
           <div><b>+30–60</b><small>за ново умение</small></div>
-          <div><b>+${P.award || 25}</b><small>за награда</small></div>
+          <div><b>+${P.award || 25}</b><small>за отличие</small></div>
           <div><b>+${P.competition || 20}</b><small>за състезание (+бонус за медал)</small></div>
         </div>
-        <div class="lvl-ladder">${(boot.levels || []).map(l => `<span><i>${l.icon}</i>${esc(l.name)}<small>${l.min}</small></span>`).join('')}</div>
+        <div class="lvl-ladder">${(boot.levels || []).map(l => `<span>${emblem(l.icon, 'lvm-s')}${esc(l.name)}<small>${l.min}</small></span>`).join('')}</div>
       </div>
       ${[1, 2, 3, 4].map(st => {
         const items = list.filter(s => s.stage === st);
         return `<section class="card card-pad rise" style="margin-bottom:14px"><div class="sk-stage-h"><span class="sk-no">${st}</span><b>${esc(stages[st] || '')}</b><small>${items.length}</small></div>
-          <div class="sk-admin">${items.map(s => `<button class="ska ${s.isActive ? '' : 'off'}" data-id="${s.id}"><span>${s.icon}</span><b>${esc(s.name)}</b><small>+${s.points}</small></button>`).join('') || '<p class="subtle">Няма умения на този етап.</p>'}</div></section>`;
+          <div class="sk-admin">${items.map(s => `<button class="ska ${s.isActive ? '' : 'off'}" data-id="${s.id}"><span class="ska-i">${ico(s.icon, s.name)}</span><b>${esc(s.name)}</b><small>+${s.points}</small></button>`).join('') || '<p class="subtle">Няма умения на този етап.</p>'}</div></section>`;
       }).join('')}`;
     $$('.ska', host).forEach(b => b.onclick = () => skillForm(list.find(s => s.id === b.dataset.id)));
   }
   function skillForm(s) {
-    const icons = ['⭐','🌟','🫧','😊','🛁','🏄','🦵','🎉','🐟','🌊','🔄','💦','🏊','🐬','💨','🚀','🔥','🦈','🐸','💪','🎯','🧘'];
-    let icon = s?.icon || '⭐';
+    const icons = ['swim','back','board','ladder','goggles','bubbles','float','foot','breath','dive','waves','surf','fish','dolphin','frog','shark','turtle','star','shine','party','timer','fast','fire','bolt','strong','balance','target','verified'];
+    let icon = icoKey(s?.icon || 'swim', s?.name);
     modal({ title: s ? 'Умение' : 'Ново умение', body: `
       ${field('Име', 'sk_name', s?.name, 'text', 'напр. Плува без коланче')}
-      <div class="field"><label>Икона</label><div class="iconpick" id="skIco">${icons.map(ic => `<button type="button" class="ic ${icon === ic ? 'sel' : ''}" data-ic="${ic}">${ic}</button>`).join('')}</div></div>
+      <div class="field"><label>Икона</label><div class="iconpick" id="skIco">${icons.map(ic => `<button type="button" class="ic ${icon === ic ? 'sel' : ''}" data-ic="${ic}">${ico(ic)}</button>`).join('')}</div></div>
       <div class="grid-2">
         <div class="field"><label for="sk_stage">Етап</label><select class="select" id="sk_stage">${[1,2,3,4].map(n => `<option value="${n}" ${(s?.stage || 1) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         ${field('Точки', 'sk_pts', s?.points || 30, 'number', '', 'min="0" max="500"')}</div>
@@ -801,48 +874,140 @@
     };
   }
 
-  /* ===================== НАГРАДИ (дефиниции) ===================== */
+  /* ===================== НАГРАДИ И ОТЛИЧИЯ ===================== */
   route(/^\/app\/achievements$/, async () => {
     if (!guard()) return;
     shell('club', `
       <a href="#/app/club" class="btn btn-ghost btn-sm back">${I.chevL} Клуб</a>
-      <div class="page-head"><div><h1 class="pagettl">Награди</h1><p class="subtle">Ти измисляш наградите — плувците ги колекционират</p></div>
-        <div class="quick"><button class="btn btn-sun" id="giveAch">${I.trophy}<span>Дай награда</span></button><button class="btn btn-primary" id="newAch">${I.plus}<span>Нова</span></button></div></div>
-      <div id="achList">${loading()}</div>`);
-    $('#newAch').onclick = () => achDefForm();
-    $('#giveAch').onclick = () => bulkAward([], loadAchDefs);
-    await loadAchDefs();
+      <div class="page-head pz-head"><div><h1 class="pagettl">Награди и отличия</h1><p class="subtle">Точките водят до ниво, а нивото до истинска награда</p></div>
+        <div class="quick"><button class="btn btn-primary" id="markAch">${I.plus}<span>Отбележи постижение</span></button></div></div>
+      <div id="pzView">${loading()}</div>
+      <div id="achList"></div>`);
+    $('#markAch').onclick = () => quickMark({ after: () => { loadPrizes(); loadAchDefs(); } });
+    await Promise.all([loadPrizes(), loadAchDefs()]);
   });
+
+  let dueAll = false;
+  async function loadPrizes() {
+    let d, boot;
+    try { [d, boot] = await Promise.all([API.prizes(), API.getBoot()]); } catch (e) { return err(e); }
+    const host = $('#pzView'); if (!host) return;
+    const list = d.prizes || [], due = d.due || [], given = d.given || [], drafts = list.filter(z => !z.isActive).length;
+    host.innerHTML = `
+      ${due.length ? `<section class="card card-pad rise pz-due"><div class="pz-h"><h2>За връчване</h2><span class="badge">${due.length}</span></div>
+        <div class="pz-rows">${due.map((x, i) => `<div class="pz-row won" ${i > 4 && !dueAll ? 'hidden' : ''}>${prizePic(list.find(z => z.id === x.prizeId) || x)}
+          <a class="pz-main" href="#/app/child/${x.childId}"><b>${esc(x.firstName)} ${esc(x.lastName || '')}</b><small>${esc(x.name)}</small></a>
+          <button class="btn btn-sun btn-sm" data-due="${i}">${I.check} Връчи</button></div>`).join('')}</div>${due.length > 5 && !dueAll ? `<button type="button" class="pv-more" id="dueMore">Покажи още ${due.length - 5}</button>` : ''}</section>` : ''}
+      <section class="card card-pad rise"><div class="pz-h"><h2>Награди за ниво</h2><button class="btn btn-soft btn-sm" id="newPz">${I.plus} Нова награда</button></div>
+        ${drafts ? `<div class="pz-draft"><span>${ico('hidden')}</span><p><b>${drafts === 1 ? 'Една награда е чернова' : `${drafts} награди са чернови`}.</b> Родителите не ги виждат. Провери ги и ги пусни, когато са готови.</p><button class="btn btn-primary btn-sm" id="pubPz">Пусни ${drafts === 1 ? 'я' : 'ги'}</button></div>` : ''}
+        ${list.length ? `<ol class="pz-path">${list.map(z => { const l = z.levelNo && (boot.levels || [])[z.levelNo - 1]; return `
+          <li class="${z.isActive ? '' : 'off'}"><span class="pz-step">${l ? emblem(l.icon) : `<span class="lvm lvm-pts">${ico('star')}</span>`}</span>
+            <button type="button" class="pz-row" data-pz="${z.id}">${prizePic(z)}<span class="pz-main"><b>${esc(z.name)}</b><small>${needText(z, boot)}</small>${z.isActive ? (z.givenCount ? `<small>Връчена ${z.givenCount} ${z.givenCount === 1 ? 'път' : 'пъти'}</small>` : '') : '<small>Чернова</small>'}</span>
+              <span class="pz-end">${I.chevR}</span></button></li>`; }).join('')}</ol>`
+        : `<div class="pz-empty">${['swimcap', 'shirt', 'cup'].map(k => prizePic({ icon: k })).join('')}<h3>Какво печелят децата?</h3><p class="subtle">Избери награда и ниво. Щом някое дете го стигне, сайтът ще ти напомни да му я връчиш.</p><button class="btn btn-ghost btn-sm" id="samplePz">Започни с 4 примерни чернови</button></div>`}
+        ${given.length ? `<details class="qm-more"><summary>Последно връчени</summary><ul class="pz-log">${given.map(g => `<li><b>${esc(g.firstName)} ${esc(g.lastName || '')}</b><span>${esc(g.name)}</span><small>${fmtShort(g.givenDate).split(' ')[1]}</small></li>`).join('')}</ul></details>` : ''}
+      </section>`;
+    const dm = $('#dueMore'); if (dm) dm.onclick = () => { dueAll = true; $$('.pz-due .pz-row').forEach(x => x.hidden = false); dm.remove(); };
+    $('#newPz').onclick = () => prizeForm(null, boot);
+    $$('[data-pz]', host).forEach(b => b.onclick = () => prizeForm(list.find(z => z.id === b.dataset.pz), boot));
+    $$('[data-due]', host).forEach(b => b.onclick = async () => {
+      const x = due[+b.dataset.due]; busy(b, true, '…');
+      try { await API.givePrize(x.childId, x.prizeId); toast(`${x.firstName}: ${x.name} е връчена`, 'ok'); loadPrizes(); } catch (e) { busy(b, false); err(e); }
+    });
+    const sp = $('#samplePz'); if (sp) sp.onclick = async () => { busy(sp, true, '…'); try { await API.samplePrizes(); loadPrizes(); } catch (e) { busy(sp, false); err(e); } };
+    const pb = $('#pubPz'); if (pb) pb.onclick = async () => {
+      if (!await ask('Пускане на наградите', 'Родителите ще ги видят в страницата на детето. Плувците, които вече са стигнали нужните точки, ще се появят в „За връчване".', 'Пусни')) return;
+      try { await API.publishPrizes(); toast('Наградите са пуснати', 'ok'); loadPrizes(); } catch (e) { err(e); }
+    };
+  }
+
+  // Снимката се намалява в телефона, за да не тежи на базата
+  async function smallPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      for (const [size, q] of [[360, .8], [300, .7], [240, .6], [200, .5]]) {
+        const s = Math.min(img.naturalWidth, img.naturalHeight), cv = document.createElement('canvas');
+        cv.width = cv.height = size; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+        g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+        const out = cv.toDataURL('image/jpeg', q);
+        if (out.length < 60000) return out;
+      }
+      throw new Error();
+    } catch { throw new Error('Не успях да отворя снимката. Пробвай с друга.'); }
+    finally { URL.revokeObjectURL(url); }
+  }
+
+  function prizeForm(z, boot) {
+    const icons = ['swimcap', 'cap', 'shirt', 'goggles', 'bottle', 'backpack', 'cup', 'medal', 'podium', 'diploma', 'sticker', 'bear', 'icecream', 'ticket', 'gift'];
+    const levels = boot.levels || [], kids = boot.children || [], P = boot.points || {};
+    let icon = z?.icon || 'swimcap', photo = z?.photo || '', byLevel = z ? !!z.levelNo : true, no = z?.levelNo || 3;
+    modal({ title: z ? 'Награда' : 'Нова награда', body: `
+      <div class="pz-form-top"><span id="pzPrev"></span><div>${field('Какво печели детето', 'pz_name', z?.name, 'text', 'напр. Плувна шапка')}</div></div>
+      <div class="field"><label>Икона или снимка</label><div class="iconpick" id="pzIco">${icons.map(ic => `<button type="button" class="ic" data-ic="${ic}" aria-label="${ic}">${ico(ic)}</button>`).join('')}
+        <button type="button" class="ic ic-photo" id="pzPhoto">${ico('camera')}<span>Снимка</span></button></div><input type="file" id="pzFile" accept="image/*" hidden>
+        <p class="hint">Снимай самата награда, без деца на снимката.</p></div>
+      <div class="field"><label>Кога се печели</label><div class="seg-mine qm-seg" id="pzMode" role="group"><button type="button" data-m="1">При ниво</button><button type="button" data-m="">При брой точки</button></div>
+        <div id="pzLvls" class="pz-lvls">${levels.map((l, i) => `<button type="button" data-no="${i + 1}">${emblem(l.icon)}<b>${esc(l.name)}</b><small>${l.min}</small></button>`).join('')}</div>
+        <div id="pzPts">${field('Точки', 'pz_pts', z && !z.levelNo ? z.need : 500, 'number', '', 'min="1" max="100000" inputmode="numeric"')}</div>
+        <p class="pz-info" id="pzInfo"></p></div>
+      <label class="switch"><input type="checkbox" id="pz_on" ${!z || z.isActive ? 'checked' : ''}><span></span>Пусната (родителите я виждат)</label>`,
+      footer: `${z ? `<button class="btn btn-danger" id="pz_del" aria-label="Изтрий">${I.trash}</button>` : ''}<button class="btn btn-ghost" data-close>Отказ</button><button class="btn btn-primary" id="pz_save">${I.check} Запази</button>` });
+    const need = () => byLevel ? (levels[no - 1] || {}).min || 0 : Math.round(+$('#pz_pts').value) || 0;
+    const paint = () => {
+      $('#pzPrev').innerHTML = prizePic({ icon, photo }, 'big');
+      $$('#pzIco [data-ic]').forEach(b => b.classList.toggle('sel', !photo && b.dataset.ic === icon)); $('#pzPhoto').classList.toggle('sel', !!photo);
+      $$('#pzMode button').forEach(b => { b.classList.toggle('on', !!b.dataset.m === byLevel); b.setAttribute('aria-pressed', !!b.dataset.m === byLevel); });
+      $('#pzLvls').hidden = !byLevel; $('#pzPts').hidden = byLevel;
+      $$('#pzLvls button').forEach(b => { b.classList.toggle('on', +b.dataset.no === no); b.setAttribute('aria-pressed', +b.dataset.no === no); });
+      const n = need(), now = kids.filter(k => (k.points || 0) >= n).length;
+      // груба представа: половината точки от идвания, половината от умения
+      const tr = Math.max(1, Math.round(n / 2 / (P.attended || 10))), sk = Math.max(1, Math.round(n / 2 / 45));
+      $('#pzInfo').innerHTML = !n ? 'Това ниво го имат всички от първия ден. Избери по-високо.' : `Около ${tr} тренировки и ${sk} ${sk === 1 ? 'умение' : 'умения'}. ${now ? `<b>${now === 1 ? 'Един плувец вече има' : now + ' плувци вече имат'} толкова точки.</b>` : 'Още никой няма толкова точки.'}`;
+    };
+    $$('#pzIco [data-ic]').forEach(b => b.onclick = () => { icon = b.dataset.ic; photo = ''; paint(); });
+    $('#pzPhoto').onclick = () => $('#pzFile').click();
+    $('#pzFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { photo = await smallPhoto(f); paint(); } catch (x) { err(x); } e.target.value = ''; };
+    $$('#pzMode button').forEach(b => b.onclick = () => { byLevel = !!b.dataset.m; paint(); });
+    $$('#pzLvls button').forEach(b => b.onclick = () => { no = +b.dataset.no; paint(); });
+    $('#pz_pts').oninput = paint;
+    paint();
+    $('#pz_save').onclick = async (ev) => {
+      const dto = { name: $('#pz_name').value.trim(), icon, photo, levelNo: byLevel ? no : 0, points: byLevel ? 0 : need(), isActive: $('#pz_on').checked };
+      if (!dto.name) return toast('Напиши какво печели детето', 'err');
+      if (!need()) return toast(byLevel ? 'Избери по-високо ниво' : 'Напиши при колко точки', 'err');
+      const btn = ev.currentTarget; busy(btn, true, 'Запис…');
+      try { if (z) await API.updatePrize(z.id, dto); else await API.createPrize(dto); toast('Запазено', 'ok'); closeModal(); loadPrizes(); } catch (e) { busy(btn, false); err(e); }
+    };
+    const del = $('#pz_del'); if (del) del.onclick = async () => {
+      if (!await ask('Изтриване', z.givenCount ? 'Наградата вече е връчвана. Ако я изтриеш, ще изчезне и от историята на тези плувци.' : 'Да изтрия ли тази награда?', 'Изтрий', true)) return;
+      try { await API.deletePrize(z.id); toast('Изтрито', 'ok'); loadPrizes(); } catch (e) { err(e); }
+    };
+  }
+
+  /* ---------- Отличия: дава ги треньорът, когато реши ---------- */
   async function loadAchDefs() {
     try {
       const list = await API.achievements(true) || [];
       const host = $('#achList'); if (!host) return;
-      if (!list.length) { host.innerHTML = emptyState(I.trophy, 'Още няма награди', 'Създай тениска, медал, шапка…'); return; }
-      host.innerHTML = `<div class="ach-grid stagger">${list.map(a => `
-        <div class="card card-pad ach-def ${a.isActive ? '' : 'off'}">
-          <div class="ach-ico big">${a.icon || '🏅'}</div>
-          <div class="kid-name">${esc(a.name)}</div>
-          ${a.category ? `<span class="badge">${esc(a.category)}</span>` : ''}
-          ${a.reward ? `<div class="reward-tag">🎁 ${esc(a.reward)}</div>` : ''}
-          <small class="subtle">раздадена ${a.awardedCount || 0} пъти</small>
-          <div class="ach-def-act"><button class="btn btn-ghost btn-sm" data-edit="${a.id}" aria-label="Редакция">${I.edit}</button><button class="btn btn-ghost btn-sm" data-del="${a.id}" aria-label="Изтрий" style="color:var(--red)">${I.trash}</button></div>
-        </div>`).join('')}</div>`;
-      $$('[data-edit]').forEach(b => b.onclick = () => achDefForm(list.find(x => x.id === b.dataset.edit)));
-      $$('[data-del]').forEach(b => b.onclick = async () => {
-        if (!await ask('Изтриване', 'Наградата ще изчезне от всички, които са я получили.', 'Изтрий', true)) return;
-        try { await API.deleteAchievement(b.dataset.del); toast('Изтрито', 'ok'); loadAchDefs(); } catch (e) { err(e); }
-      });
+      host.innerHTML = `<section class="card card-pad rise" style="margin-top:16px"><div class="pz-h"><h2>Отличия</h2><button class="btn btn-soft btn-sm" id="newAch">${I.plus} Ново отличие</button></div>
+        <p class="subtle" style="margin-bottom:14px">Даваш ги ти, за нещо специално. Всяко носи +25 точки.</p>
+        ${list.length ? `<div class="pz-rows">${list.map(a => `<button type="button" class="pz-row ${a.isActive ? '' : 'off'}" data-edit="${a.id}">
+          <span class="ach-ico">${ico(a.icon, a.name, 'medal')}</span><span class="pz-main"><b>${esc(a.name)}</b><small>${[a.category, a.reward].filter(Boolean).map(esc).join(' · ')}</small></span>
+          <span class="pz-end"><small>${a.awardedCount ? `дадено ${a.awardedCount} ${a.awardedCount === 1 ? 'път' : 'пъти'}` : ''}</small>${I.chevR}</span></button>`).join('')}</div>` : '<p class="subtle">Още няма отличия.</p>'}</section>`;
+      $('#newAch').onclick = () => achDefForm();
+      $$('[data-edit]', host).forEach(b => b.onclick = () => achDefForm(list.find(x => x.id === b.dataset.edit)));
     } catch (e) { err(e); }
   }
   function achDefForm(a) {
-    const icons = ['🏅','🥇','🏆','⭐','🎖️','👕','🧢','🥽','🌊','🐬','🚀','💪','🔥','❤️','📅','🎂','🦈','🐢'];
-    modal({ title: a ? 'Редакция' : 'Нова награда', body: `
-      <div class="field"><label>Икона</label><div class="iconpick" id="iconPick">${icons.map(ic => `<button type="button" class="ic ${a?.icon === ic ? 'sel' : ''}" data-ic="${ic}">${ic}</button>`).join('')}</div></div>
+    const icons = ['medal','badge','podium','military','cup','diploma','star','shine','verified','swim','dive','waves','dolphin','shark','turtle','rocket','timer','fire','strong','heart','calendar','whistle','cake','diamond'];
+    let icon = icoKey(a?.icon || 'medal', a?.name, 'medal');
+    modal({ title: a ? 'Отличие' : 'Ново отличие', body: `
+      <div class="field"><label>Икона</label><div class="iconpick" id="iconPick">${icons.map(ic => `<button type="button" class="ic ${icon === ic ? 'sel' : ''}" data-ic="${ic}" aria-label="${ic}">${ico(ic)}</button>`).join('')}</div></div>
       ${field('Име', 'ad_name', a?.name, 'text', 'напр. Първи 25 метра')}
-      <div class="grid-2">${field('Категория', 'ad_cat', a?.category, 'text', 'напр. Техника')}${field('Какво получава', 'ad_reward', a?.reward, 'text', 'тениска, медал, грамота…')}</div>`,
-      footer: `<button class="btn btn-ghost" data-close>Отказ</button><button class="btn btn-primary" id="ad_save">${I.check} Запази</button>` });
-    let icon = a?.icon || '🏅';
-    $$('#iconPick .ic').forEach(b => b.onclick = () => { icon = b.dataset.ic; $$('#iconPick .ic').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); });
+      <div class="grid-2">${field('Категория', 'ad_cat', a?.category, 'text', 'напр. Техника')}${field('Какво получава (по желание)', 'ad_reward', a?.reward, 'text', 'стикер, медал, грамота…')}</div>`,
+      footer: `${a ? `<button class="btn btn-danger" id="ad_del" aria-label="Изтрий">${I.trash}</button>` : ''}<button class="btn btn-ghost" data-close>Отказ</button><button class="btn btn-primary" id="ad_save">${I.check} Запази</button>` });
+    $$('#iconPick .ic').forEach(b => b.onclick = () => { icon = b.dataset.ic; $$('#iconPick .ic').forEach(x => x.classList.toggle('sel', x === b)); });
     $('#ad_save').onclick = async () => {
       const dto = { name: $('#ad_name').value.trim(), icon, category: $('#ad_cat').value.trim() || null, reward: $('#ad_reward').value.trim() || null };
       if (!dto.name) return toast('Въведи име', 'err');
@@ -851,7 +1016,11 @@
         toast('Запазено', 'ok'); closeModal(); loadAchDefs();
       } catch (e) { err(e); }
     };
+    const del = $('#ad_del'); if (del) del.onclick = async () => {
+      if (!await ask('Изтриване', 'Отличието ще изчезне от всички, които са го получили, заедно с точките за него.', 'Изтрий', true)) return;
+      try { await API.deleteAchievement(a.id); toast('Изтрито', 'ok'); loadAchDefs(); } catch (e) { err(e); }
+    };
   }
 
-  Object.assign(S, { childForm, bulkAward });
+  Object.assign(S, { childForm, quickMark });
 })();

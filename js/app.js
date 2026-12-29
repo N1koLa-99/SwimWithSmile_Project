@@ -62,7 +62,27 @@
   const DOW = ['пн','вт','ср','чт','пт','сб','нд'];
   const DOW_LONG = ['понеделник','вторник','сряда','четвъртък','петък','събота','неделя'];
   const MOODS = ['много добро','добро','неутрално','умора','лошо'];
-  const MOOD_EMOJI = { 'много добро':'😄','добро':'🙂','неутрално':'😐','умора':'😴','лошо':'😢' };
+  /* ---------- Плътни икони (js/icons.js): умения, награди, нива, настроение ----------
+     По-старите записи в базата пазят емоджи → сменяме ги тук; данните не се пипат. */
+  const ICONS = window.SWS_ICONS || {};
+  const EMOJI_ICON = { '🏊':'swim','🌊':'waves','💧':'drop','💦':'waves','🛁':'ladder','😊':'mood2','🫧':'bubbles','⭐':'star','🌟':'shine','🏄':'board','🦵':'foot','🎉':'party','🐟':'fish','🔄':'back',
+    '🐬':'dolphin','💨':'breath','🚀':'dive','🔥':'fire','🦈':'shark','🐸':'frog','🐙':'octopus','🐢':'turtle','🐋':'whale','💪':'strong','🎯':'target','🧘':'balance','🏅':'medal','🥇':'podium','🏆':'cup','🎖':'military',
+    '👕':'shirt','🧢':'cap','🥽':'goggles','❤':'heart','📅':'calendar','🎂':'cake','🎁':'gift' };
+  // Готовите умения от първите версии: икона по името, защото едно емоджи значеше няколко неща
+  const SKILL_ICON = { 'Потапя лицето':'goggles','Звездичка по корем':'float','Звездичка по гръб':'star','10 м кроул':'swim','25 м кроул':'swim','10 м гръб':'back','25 м гръб':'back','50 м без спиране':'timer','Пълна тренировка без спиране':'timer' };
+  const icoKey = (v, name, fb = 'star') => {
+    v = String(v || '');
+    if (Object.hasOwn(ICONS, v)) return v;
+    if (name && Object.hasOwn(SKILL_ICON, name)) return SKILL_ICON[name];
+    return EMOJI_ICON[v.replace(/\uFE0F/g, '')] || fb;
+  };
+  const ico = (v, name, fb) => { const [w, b] = ICONS[icoKey(v, name, fb)] || [24, '']; return `<svg class="gi" viewBox="0 0 ${w} ${w}" aria-hidden="true">${b}</svg>`; };
+  // Знак на нивото: всяко ниво има свой цвят
+  const emblem = (icon, cls = '') => { const k = icoKey(icon, null, 'drop'); return `<span class="lvm lvm-${k} ${cls}" aria-hidden="true">${ico(k)}</span>`; };
+  // Награда: снимка, ако треньорът е сложил, иначе икона
+  const prizePic = (z, cls = '') => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(z.photo || '') ? `<span class="pz-pic has-photo ${cls}"><img src="${z.photo}" alt=""></span>` : `<span class="pz-pic ${cls}" aria-hidden="true">${ico(z.icon, null, 'gift')}</span>`;
+  const MOOD_ICO = { 'много добро': 1, 'добро': 2, 'неутрално': 3, 'умора': 4, 'лошо': 5 };
+  const MOOD_EMOJI = Object.fromEntries(Object.entries(MOOD_ICO).map(([m, n]) => [m, `<span class="mood mood-${n}" role="img" aria-label="${m}">${ico('mood' + n)}</span>`]));
   const GENDERS = ['момче','момиче','мъж','жена'];
 
   const esc = (s) => (s == null ? '' : String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
@@ -313,7 +333,7 @@
       const k = b.dataset.q; closeModal();
       if (k === 'session') window.__SWS.sessionForm(null, new Date());
       else if (k === 'child') window.__SWS.childForm();
-      else if (k === 'award') window.__SWS.bulkAward();
+      else if (k === 'award') window.__SWS.quickMark();
       else navigate('/app/today');
     });
   }
@@ -358,7 +378,7 @@
   window.__SWS = { app, shell, guard, modal, teamSheet, newTeamForm, closeModal, ask, toast, err, navigate, render, route, routes, onLeave, logoMark, openConfig,
     busy, copyText, loading, emptyState, avatar, hashColor,
     I, esc, $, $$, initials, fmtDate, fmtDay, fmtShort, fmtTime, ageFrom, toDateInput, parseD, ymd, todayStr, addDays, dowIdx, telHref, plural,
-    MONTHS, DOW, DOW_LONG, MOODS, MOOD_EMOJI, GENDERS, pad };
+    MONTHS, DOW, DOW_LONG, MOODS, MOOD_EMOJI, GENDERS, pad, ico, icoKey, emblem, prizePic };
 })();
 
 /* ============================================================
@@ -367,7 +387,7 @@
 (() => {
   const S = window.__SWS;
   const { shell, guard, modal, closeModal, ask, toast, err, navigate, route, busy, copyText, loading, emptyState, avatar,
-    I, esc, $, $$, fmtDate, fmtDay, fmtShort, fmtTime, toDateInput, parseD, ymd, todayStr, addDays, dowIdx,
+    ico, I, esc, $, $$, fmtDate, fmtDay, fmtShort, fmtTime, toDateInput, parseD, ymd, todayStr, addDays, dowIdx,
     MONTHS, DOW, MOODS, MOOD_EMOJI, pad } = S;
 
   const COACH_PALETTE = ['#1F73E0', '#12805a', '#F5883C', '#8B5CF6', '#EF5F6B', '#14B8A6', '#EAB308', '#EC4899'];
@@ -516,7 +536,7 @@
     const paint = () => {
       chips.innerHTML = list.map((x, i) => `<span class="pp-chip ${x.isNew ? 'is-new' : ''}">
         <span>${esc(x.name)}</span>
-        ${x.isNew ? `<button type="button" class="pp-type" data-type="${i}" title="Смени: дете / възрастен">${x.isAdult ? '🧑 възрастен' : '🧒 дете'}</button><small>нов</small>` : ''}
+        ${x.isNew ? `<button type="button" class="pp-type" data-type="${i}" title="Смени: дете / възрастен">${x.isAdult ? ico('person') + ' възрастен' : ico('child') + ' дете'}</button><small>нов</small>` : ''}
         <button type="button" class="pp-x" data-x="${i}" aria-label="Махни ${esc(x.name)}">×</button></span>`).join('');
       $$('[data-x]', chips).forEach(b => b.onclick = () => { list.splice(+b.dataset.x, 1); paint(); });
       $$('[data-type]', chips).forEach(b => b.onclick = () => { const x = list[+b.dataset.type]; x.isAdult = !x.isAdult; paint(); });
@@ -555,13 +575,13 @@
       <div class="krow-main">
         <div class="krow-name">${esc(p.childName)} ${opts.details ? `<span class="krow-chev">${I.chevR}</span>` : ''}${alert}</div>
         ${p.sets ? `<div class="krow-sets">${esc(prettySets(p.sets))}</div>` : ''}
-        <div class="krow-meta">${sop}${abs}${p.meters ? `<span class="tag tag-m">🏊 ${fmtM(p.meters)}${p.kcal ? ` · 🔥 ${p.kcal}` : ''}</span>` : ''}${p.mood ? `<span>${MOOD_EMOJI[p.mood] || ''}</span>` : ''}${notes ? `<span class="subtle">📝 ${notes}</span>` : ''}${opts.details && !p.sets ? `<span class="krow-hint">+ какво плува</span>` : ''}</div>
+        <div class="krow-meta">${sop}${abs}${p.meters ? `<span class="tag tag-m">${ico('swim')} ${fmtM(p.meters)}${p.kcal ? ` · ${ico('fire')} ${p.kcal}` : ''}</span>` : ''}${p.mood ? `<span>${MOOD_EMOJI[p.mood] || ''}</span>` : ''}${notes ? `<span class="subtle">${ico('note')} ${notes}</span>` : ''}${opts.details && !p.sets ? `<span class="krow-hint">+ какво плува</span>` : ''}</div>
       </div>${opts.details ? '</div>' : ''}
       ${attButtons(p.attended)}
     </div>`;
   }
   function bindAlerts(root) {
-    $$('[data-alert]', root).forEach(b => b.onclick = (e) => { e.stopPropagation(); toast('⚠ ' + b.dataset.alert, 'err'); });
+    $$('[data-alert]', root).forEach(b => b.onclick = (e) => { e.stopPropagation(); toast(b.dataset.alert, 'err'); });
   }
 
   let _gcalById = {}; // събития от Google Calendar по ключ
@@ -581,7 +601,7 @@
         <div class="quick">
           <button class="btn btn-primary" id="qSession">${I.plus}<span>Тренировка</span></button>
           <button class="btn btn-soft" id="qChild">${I.kids}<span>Плувец</span></button>
-          <button class="btn btn-soft" id="qAward">${I.trophy}<span>Награда</span></button>
+          <button class="btn btn-soft" id="qAward">${I.trophy}<span>Постижение</span></button>
         </div>
       </div>
       <div class="today-grid">
@@ -590,7 +610,7 @@
       </div>`);
     $('#qSession').onclick = () => sessionForm(null, new Date());
     $('#qChild').onclick = () => S.childForm();
-    $('#qAward').onclick = () => S.bulkAward();
+    $('#qAward').onclick = () => S.quickMark();
     // „Моите" зависи от картоните (основен треньор) → прерисуваме, когато дойдат
     const repaint = () => { const d = API.peek('today', { date: todayStr() }); if (d && $('#todaySessions')) paintToday(d); };
     const off = API.onBoot(repaint); S.onLeave(off);
@@ -666,7 +686,7 @@
     const kidsCount = new Set(items.flatMap(it => it.kids.map(k => k.id || 'o:' + k.name))).size;
     const nxt = items.find(it => it.state === 'now') || items.find(it => it.state === 'next');
     const inTxt = (m) => m <= 0 ? 'сега' : m < 60 ? `след ${m} мин` : `след ${Math.floor(m / 60)} ч${m % 60 ? ' ' + (m % 60) + ' мин' : ''}`;
-    const offHtml = offs.length ? `<div class="today-off">${offs.map(ev => `<span>🌴 <b>${esc(firstName(ev.coachName))}</b> — ${esc(ev.title)}</span>`).join('')}</div>` : '';
+    const offHtml = offs.length ? `<div class="today-off">${offs.map(ev => `<span>${ico('beach')} <b>${esc(firstName(ev.coachName))}</b> — ${esc(ev.title)}</span>`).join('')}</div>` : '';
     if (!items.length) {
       host.innerHTML = segHtml + offHtml + emptyState(I.sun, mineOnly ? 'Днес нямаш свои тренировки' : 'Днес няма тренировки', mineOnly ? 'Натисни „Всички", за да видиш и колегите.' : 'Нито в графика, нито в Google Calendar.',
         `<button class="btn btn-primary" id="emptyNew" style="margin-top:16px">${I.plus} Добави тренировка</button>`);
@@ -820,11 +840,12 @@
 
   function drawSide(d) {
     const side = $('#todaySide'); if (!side) return;
-    const ico = { absence: '🚩', medical: '🩺', birthday: '🎂', contact: '📵' };
+    const kindIco = { absence: 'flag', medical: 'medical', birthday: 'cake', prize: 'gift' };
     // липсващите телефони — един ред, не по ред за всяко дете
     const all = d.alerts || [];
     const noPhone = all.filter(a => a.kind === 'contact');
-    const alerts = all.filter(a => a.kind !== 'contact');
+    const wins = all.filter(a => a.kind === 'prize');
+    const alerts = all.filter(a => a.kind !== 'contact' && a.kind !== 'prize');
     // следващите дни: тренировки + събития от Google, по ред
     (d.upcomingCal || []).forEach(ev => _gcalById[ev.key] = ev);
     const mc = mineCtx(), mineOnly = mc.on && todayMine();
@@ -833,12 +854,13 @@
       ...(d.upcomingCal || []).filter(g => !mineOnly || mc.isMine(g.coachId, g.childIds)).map(g => ({ k: g.date + (g.startTime || ''), g })),
       ...otherUp.map(o => ({ k: o.date + (o.startTime || ''), o }))].sort((a, b) => a.k.localeCompare(b.k)).slice(0, 12);
     side.innerHTML = `
-      ${alerts.length || noPhone.length ? `<section class="card card-pad rise side-card">
+      ${alerts.length || noPhone.length || wins.length ? `<section class="card card-pad rise side-card">
         <div class="card-section-title"><span class="ico">${I.bell}</span>Внимание</div>
-        <div class="alerts">${alerts.slice(0, 8).map(a => `
-          <a class="alrt alrt-${a.level}" href="#/app/child/${a.childId}"><span class="alrt-i">${ico[a.kind] || '•'}</span>
+        <div class="alerts">${wins.length ? `<a class="alrt alrt-win" href="#/app/achievements"><span class="alrt-i">${ico('gift')}</span>
+            <span><b>${wins.length === 1 ? `Награда за ${esc(wins[0].childName)}` : `Награди за ${wins.length} плувци`}</b><small>${esc(wins.length === 1 ? wins[0].text : 'За връчване: ' + wins.slice(0, 3).map(a => a.childName.split(' ')[0]).join(', ') + (wins.length > 3 ? ' и още ' + (wins.length - 3) : ''))}</small></span></a>` : ''}${alerts.slice(0, 8).map(a => `
+          <a class="alrt alrt-${a.level}" href="#/app/child/${a.childId}"><span class="alrt-i">${ico(kindIco[a.kind] || 'warning')}</span>
             <span><b>${esc(a.childName)}</b><small>${esc(a.text)}</small></span></a>`).join('')}
-          ${noPhone.length ? `<details class="alrt-group"><summary><span class="alrt-i">📵</span><span><b>${noPhone.length} ${noPhone.length === 1 ? 'плувец' : 'плувци'} без телефон</b><small>за спешна връзка</small></span></summary>
+          ${noPhone.length ? `<details class="alrt-group"><summary><span class="alrt-i">${ico('nophone')}</span><span><b>${noPhone.length} ${noPhone.length === 1 ? 'плувец' : 'плувци'} без телефон</b><small>за спешна връзка</small></span></summary>
             <div class="alrt-names">${noPhone.map(a => `<a href="#/app/child/${a.childId}">${esc(a.childName)}</a>`).join('')}</div></details>` : ''}
         </div>
       </section>` : ''}
@@ -847,11 +869,11 @@
         ${up.length ? `<div class="up-list">${up.map((x, i) => x.o ? `
           <button class="up-item up-o" data-oi="${i}" style="--gc:${S.hashColor('team:' + x.o.teamId)}">
             <span class="up-d">${esc(fmtShort(x.o.date))}</span><span class="up-t">${fmtTime(x.o.startTime)}</span>
-            <span class="up-n">${esc(x.o.title)}${x.o.cancelled ? ' · ❌' : ''}</span>
+            <span class="up-n">${esc(x.o.title)}${x.o.cancelled ? ' · отменена' : ''}</span>
             ${teamChip(x.o.teamId, x.o.teamName)}</button>` : x.s ? `
           <button class="up-item" data-sid="${x.s.id}" style="--gc:${x.s.groupColor || '#1F73E0'}">
             <span class="up-d">${esc(fmtShort(x.s.sessionDate))}</span><span class="up-t">${fmtTime(x.s.startTime)}</span>
-            <span class="up-n">${esc(x.s.groupName || x.s.title || 'Тренировка')}${x.s.status === 'cancelled' ? ' · ❌' : ''}</span>
+            <span class="up-n">${esc(x.s.groupName || x.s.title || 'Тренировка')}${x.s.status === 'cancelled' ? ' · отменена' : ''}</span>
             <span class="up-c">${x.s.participantCount || 0}</span></button>` : `
           <button class="up-item up-g" data-gk="${esc(x.g.key)}" style="--gc:#2F6FED">
             <span class="up-d">${esc(fmtShort(x.g.date))}</span><span class="up-t">${fmtTime(x.g.startTime)}</span>
@@ -988,7 +1010,7 @@
         ? [...groups.map(g => ({ k: 'g:' + g.id, label: g.name, color: g.color })), ...(list.some(x => !x.groupId) ? [{ k: 'g:', label: 'Индивидуални', color: '#9DB2D6' }] : [])]
         : Object.entries(cc).map(([id, c]) => ({ k: 'c:' + id, label: c.name, color: c.color }))),
       ...(allCal.some(e => e.kind !== 'off') ? [{ k: 'gcal', label: 'Google Calendar', color: '#818CF8', dashed: true }] : []),
-      ...(allCal.some(e => e.kind === 'off') ? [{ k: 'off', label: '🌴 Почивки', color: '#F5A623' }] : []),
+      ...(allCal.some(e => e.kind === 'off') ? [{ k: 'off', label: 'Почивки', color: '#F5A623' }] : []),
     ];
     list = list.filter(x => !calHide.has(sKey(x)));
     calEvents = calEvents.filter(ev => !calHide.has(eKey(ev)));
@@ -1083,7 +1105,7 @@
       const off = ev.kind === 'off', timed = !ev.allDay && !off;
       items.push({ a: c0, b: c1, timed, t: timed ? (ev.startTime || '') : '',
         cls: `cal-gcal ${ev.childId && !(ev.unknownNames || []).length ? 'is-known' : ''} ${off ? 'is-off' : ''}`, attrs: `data-gcal="${esc(ev.key || ev.id)}"`,
-        name: off ? '🌴 ' + firstName(ev.coachName) + (ev.title && !/почив/i.test(ev.title) ? ' · ' + ev.title : '') : ((ev.unknownNames || []).length ? ev.title : ev.childName) || ev.title,
+        name: off ? 'Почивка · ' + firstName(ev.coachName) + (ev.title && !/почив/i.test(ev.title) ? ' · ' + ev.title : '') : ((ev.unknownNames || []).length ? ev.title : ev.childName) || ev.title,
         tip: `${ev.title} · ${ev.coachName || ''}${off ? '' : ' (Google Calendar)'}${ev.childName ? ' → ' + ev.childName : ''}` });
     });
     // седмиците: сегменти, подредени като в Google
@@ -1337,7 +1359,7 @@
   const refreshCal = () => { if ($('#calBody')) drawCalendar(); };
   // Ред за събитие от Google Calendar (списък/ден)
   const gcalSlot = (ev) => ev.kind === 'off'
-    ? `<button class="slot slot-gcal slot-off" data-gcal="${esc(ev.key || ev.id)}"><div class="slot-time">🌴</div>
+    ? `<button class="slot slot-gcal slot-off" data-gcal="${esc(ev.key || ev.id)}"><div class="slot-time">${ico('beach')}</div>
         <div class="slot-main"><div class="t">${esc(ev.coachName || 'Треньор')} · ${esc(ev.title)}</div><div class="s">${ev.allDay ? 'цял ден' : fmtTime(ev.startTime) + '–' + fmtTime(ev.endTime)} · от Google Calendar</div></div>${I.chevR}</button>`
     : `<button class="slot slot-gcal" data-gcal="${esc(ev.key || ev.id)}">
         <div class="slot-time">${ev.allDay ? 'ден' : fmtTime(ev.startTime)}</div>
@@ -1378,7 +1400,7 @@
     if (!ev) return;
     if (ev.kind === 'off') {
       const span = ev.endDate && ev.endDate !== ev.date ? `${fmtDate(ev.date)} – ${fmtDate(ev.endDate)}` : fmtDay(ev.date);
-      modal({ title: '🌴 ' + (ev.title || 'Почивка'), body: `
+      modal({ title: ev.title || 'Почивка', body: `
         <div class="chips"><span class="chip">${I.user}&nbsp;${esc(ev.coachName || '')}</span><span class="chip">${I.cal}&nbsp;${esc(span)}</span>
         ${ev.allDay ? '' : `<span class="chip">${I.clock}&nbsp;${fmtTime(ev.startTime)}–${fmtTime(ev.endTime)}</span>`}</div>
         <p class="subtle" style="margin-top:12px">От Google Calendar на ${esc(firstName(ev.coachName))}. Показва се, защото в заглавието пише почивка/отпуск/болничен.</p>`,
@@ -1500,7 +1522,7 @@
       }
       const e = it.g;
       if (e.kind === 'off') return `<button class="dcard dcard-off" data-gcal="${esc(e.key || e.id)}" style="--ec:#E8930C">
-          <div class="dcard-t"><b>🌴</b></div><div class="dcard-m"><div class="dcard-ttl">${esc(firstName(e.coachName))} — ${esc(e.title)}</div>
+          <div class="dcard-t"><b>${ico('beach')}</b></div><div class="dcard-m"><div class="dcard-ttl">${esc(firstName(e.coachName))} — ${esc(e.title)}</div>
           <div class="dcard-s">${e.allDay ? 'цял ден' : fmtTime(e.startTime) + '–' + fmtTime(e.endTime)}</div></div></button>`;
       const kids = (e.children || []).map(c => c.firstName || c.name), unk = e.unknownNames || [];
       return `<button class="dcard dcard-g" data-gcal="${esc(e.key || e.id)}" style="--ec:#2F6FED">
@@ -1706,14 +1728,17 @@
         </div>
       </section>
 
+      ${parts.length ? `<button type="button" class="qm-cta" id="sdAch">${ico('medal')}<span><b>Отбележи постижение</b><small>Ново умение или отличие за децата от тази тренировка</small></span>${I.chevR}</button>` : ''}
+
       ${parts.length && s.groupId ? `<section class="sd-sec">
         <div class="sd-head"><strong><span class="sd-n">2</span>Тренировката на групата</strong><small class="sd-saved" id="sdSaved"></small></div>
         ${setsField('sd_sets', commonSets(parts), s.poolLength)}
         <p class="hint">Записва се само — за всички от групата, които дойдоха. Някой плува друго? Натисни детето.</p>
-      </section>` : parts.length ? `<p class="hint sd-tip">👆 Натисни детето, за да запишеш какво плува.</p>` : ''}`;
+      </section>` : parts.length ? `<p class="hint sd-tip">${ico('tap')} Натисни детето, за да запишеш какво плува.</p>` : ''}`;
     $('#modal-host .modal-body').innerHTML = body;
 
     const list = $('#partList');
+    const sa = $('#sdAch'); if (sa) sa.onclick = () => S.quickMark({ only: parts.filter(p => p.attended !== false).map(p => p.childId), date: s.sessionDate > todayStr() ? todayStr() : s.sessionDate, back: () => sessionDetail(id, after) });
     const sum = () => { const c = attCount(list); $('#sdSum').textContent = c.total ? `${c.present}/${c.total}` : '0'; };
     sum();
     let dirty = false;
@@ -1776,7 +1801,7 @@
       const pool = s.poolLength || 25;
       let m = 0, k = 0;
       parts.forEach(p => { if (p.attended === false || !p.sets) return; m += metersOf(p.sets, pool) || 0; k += kcalOf(p.sets, pool, p.kg || 30, p.adult); });
-      $('#sdTotals').innerHTML = m ? `<b>${fmtM(m)}</b><small>🔥 ≈ ${k} kcal · басейн ${pool} м</small>` : `<small>басейн ${pool} м</small>`;
+      $('#sdTotals').innerHTML = m ? `<b>${fmtM(m)}</b><small>${ico('fire')} ≈ ${k} kcal · басейн ${pool} м</small>` : `<small>басейн ${pool} м</small>`;
     };
     paintTotals();
     // „Какво плуваха" — авто-запис за всички присъстващи (без тези с различни серии)
@@ -1809,7 +1834,7 @@
       let tag = $('.tag-m', meta);
       if (!p.meters) { if (tag) tag.remove(); return; }
       if (!tag) { tag = document.createElement('span'); tag.className = 'tag tag-m'; meta.prepend(tag); }
-      tag.textContent = `🏊 ${fmtM(p.meters)}${p.kcal ? ` · 🔥 ${p.kcal}` : ''}`;
+      tag.innerHTML = `${ico('swim')} ${fmtM(p.meters)}${p.kcal ? ` · ${ico('fire')} ${p.kcal}` : ''}`;
     }
     $('#sdCancel').onclick = async () => {
       if (!cancelled && !await ask('Отмяна на тренировката', 'Тренировката остава в графика, но се отбелязва като отменена и не се брои в посещаемостта.', 'Отмени тренировката', true)) return sessionDetail(id, after);
@@ -1907,7 +1932,7 @@
       if (!lines.length) { out.innerHTML = ''; return; }
       const total = lines.reduce((a, l) => a + l.m, 0);
       out.innerHTML = `<ul class="wb2-lines">${lines.map(l => `<li class="${l.ok ? '' : 'no'}"><b>${l.ok ? fmtM(l.m) : '—'}</b><span>${esc(l.what || (l.ok ? '' : ''))}${l.ok ? '' : ' <i>без метри</i>'}</span></li>`).join('')}</ul>
-        ${total ? `<div class="wb2-sum"><span>🏊 <b>${fmtM(total)}</b></span><span>🔥 ≈ <b>${kcalOf(ta.value, pool, kg, adult)}</b> kcal</span></div>` : ''}`;
+        ${total ? `<div class="wb2-sum"><span>${ico('swim')} <b>${fmtM(total)}</b></span><span>${ico('fire')} ≈ <b>${kcalOf(ta.value, pool, kg, adult)}</b> kcal</span></div>` : ''}`;
     };
     const sync = () => { hid.value = ta.value.split('\n').map(x => x.trim()).filter(Boolean).join('\n'); paint(); grow(); hid.dispatchEvent(new Event('input')); };
     ta.addEventListener('input', sync);
@@ -1921,8 +1946,8 @@
   // Еднакви серии за всички присъстващи
   function setsForAll(s, parts, after) {
     const who = parts.filter(p => p.attended !== false);
-    modal({ title: '🏊 Какво плуваха', body: `
-      <p class="subtle" style="margin-bottom:12px">За ${peopleCount(who.length)} (без отсъстващите). Различно за някого — през ✎ до името.</p>
+    modal({ title: 'Какво плуваха', body: `
+      <p class="subtle" style="margin-bottom:12px">За ${peopleCount(who.length)} (без отсъстващите). Различно за някого — през молива до името.</p>
       ${setsField('sa_sets', '', s.poolLength)}`,
       footer: `<button class="btn btn-ghost" id="sa_back">${I.chevL} Назад</button><button class="btn btn-primary" id="sa_ok">${I.check} Запиши за всички</button>` });
     bindSetsField('sa_sets', s.poolLength);
@@ -1947,7 +1972,7 @@
         <div class="qchips" data-for="pn_swam">${['крака с дъска','звездичка','плъзгане','дишане','кроул','гръб','скокове','игри във водата'].map(x => `<button type="button">${x}</button>`).join('')}</div></div>
       <div class="field"><label>Настроение</label><div class="moodpick" id="pn_mood">${MOODS.map(m => `<button type="button" data-m="${m}" class="${p.mood === m ? 'on' : ''}" title="${m}">${MOOD_EMOJI[m]}</button>`).join('')}</div></div>
       <div class="field"><label for="pn_prog">Какво постигна днес <span class="subtle">(за треньорите)</span></label><textarea class="textarea" id="pn_prog" placeholder="Напр. първи път без коланче!">${esc(p.dailyProgress || '')}</textarea></div>
-      <div class="field"><label for="pn_parent">Бележка за родителя <span class="subtle">(вижда я)</span></label><textarea class="textarea" id="pn_parent" placeholder="Напр. Браво! Днес доплува 10 м сама 💪">${esc(p.parentNote || '')}</textarea></div>
+      <div class="field"><label for="pn_parent">Бележка за родителя <span class="subtle">(вижда я)</span></label><textarea class="textarea" id="pn_parent" placeholder="Напр. Браво! Днес доплува 10 м сама">${esc(p.parentNote || '')}</textarea></div>
       <button class="btn btn-ghost btn-sm" id="pn_rm" style="color:var(--red)">${I.trash} Махни от тренировката</button>`,
       footer: `<button class="btn btn-ghost" id="pn_back">${I.chevL} Назад</button><button class="btn btn-primary" id="pn_save">${I.check} Запази</button>` });
     const box = $('#modal-host [data-att]');
@@ -1982,7 +2007,7 @@
     st.setHours(h, m, 0, 0);
     const en = new Date(st.getTime() + (s.durationMin || 45) * 60000);
     const f = (d) => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-    const q = new URLSearchParams({ action: 'TEMPLATE', text: `🏊 ${s.groupName || s.title || 'Тренировка'} · ${firstName(s.coachName)}`,
+    const q = new URLSearchParams({ action: 'TEMPLATE', text: `${s.groupName || s.title || 'Тренировка'} · ${firstName(s.coachName)}`,
       dates: `${f(st)}/${f(en)}`, ctz: 'Europe/Sofia', location: s.location || '', details: 'SwimWithSmile' });
     return 'https://calendar.google.com/calendar/render?' + q.toString();
   }
@@ -2029,10 +2054,10 @@
       <div class="gc-rules">
         <b>Какво излиза в графика</b>
         <ul>
-          <li>📅 <b>Всички</b> събития от календара ти — с час и заглавие</li>
-          <li>✓ Име на плувец („Йоан", „Мария П.") се свързва с картона му</li>
-          <li>🌴 Почивка, отпуск, болничен — колегата вижда, че те няма</li>
-          <li>🙈 „<b>#лично</b>" в заглавието скрива събитието</li>
+          <li>${ico('calendar')} <b>Всички</b> събития от календара ти — с час и заглавие</li>
+          <li>${I.check} Име на плувец („Йоан", „Мария П.") се свързва с картона му</li>
+          <li>${ico('beach')} Почивка, отпуск, болничен — колегата вижда, че те няма</li>
+          <li>${ico('hidden')} „<b>#лично</b>" в заглавието скрива събитието</li>
         </ul>
       </div>
       ${st.canEditKeywords ? `
@@ -2040,7 +2065,7 @@
           <input class="input" id="gcKw" value="${esc(st.hideWords || '')}" placeholder="гироси, зъболекар, фитнес">
           <span class="hint">Празно — виждат се всички.</span></div>
         <button class="btn btn-soft btn-sm" id="gcKwSave">${I.check} Запази</button>` : ''}
-      <div class="gc-coaches">${(st.coaches || []).map(c => `<span class="chip">${c.on ? '🟢' : '⚪'} ${esc(c.fullName)}</span>`).join('')}</div>`;
+      <div class="gc-coaches">${(st.coaches || []).map(c => `<span class="chip"><i class="dot ${c.on ? 'on' : ''}"></i>${esc(c.fullName)}</span>`).join('')}</div>`;
     const on = $('#gcOn');
     if (on) on.onchange = async (e) => {
       try { await API.updateCalendarSettings({ calendarOn: e.target.checked }); toast(e.target.checked ? 'Включено' : 'Изключено', 'ok'); refreshCal(); calendarIn(); }

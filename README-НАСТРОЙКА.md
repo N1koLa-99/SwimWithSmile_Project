@@ -26,7 +26,9 @@ Google Sheet + Apps Script отпаднаха. Сега всичко е на **C
 Settings → Variables and Secrets: `BREVO_KEY`, `BREVO_SENDER` (и по желание `APP_URL`). Имейлите тръгват веднага след записа. Сутрешният дайджест засега не е включен.
 
 ### Разработка
-- Локално: `npx wrangler pages dev . --d1 DB=sws-local` → <http://127.0.0.1:8788>. (С Live Server сайтът ползва онлайн версията.)
+- Локално: във VS Code **Terminal → Run Task → SwimWithSmile локално** (или `node tools/lokalno.mjs`) → <http://localhost:8788>. Отделна база с измислени деца; живият сайт и лимитът не се пипат. `--nanovo` започва с нови примерни данни.
+- Live Server също говори само с локалния сървър (порт 8788), никога с живия сайт.
+- Икони: `js/icons.js` се прави от `tools/build-icons.mjs` (Google Material Symbols, Apache 2.0; животните са Microsoft Fluent, MIT).
 - Бизнес логиката е в `apps-script/Code.gs` + `tools/overrides.js` (замества услугите на Google). След промяна: `node tools/build-core.mjs` → обновява `functions/_lib/core.js`.
 
 ---

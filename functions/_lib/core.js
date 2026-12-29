@@ -58,13 +58,15 @@ var SCHEMA = {
                  'discipline','timeText','place','location'],
   Skills:       ['id','name','icon','stage','points','sortOrder','isActive','createdAt','teamId'],
   ChildSkills:  ['id','childId','skillId','achievedDate','coachId','note','createdAt'],
+  Prizes:       ['id','name','icon','levelNo','points','photo','isActive','createdAt','teamId'],
+  PrizeGiven:   ['id','childId','prizeId','givenDate','givenBy','createdAt'],
   Outbox:       ['id','teamId','childId','kind','toEmail','toName','subject','html','status','createdAt','sentAt','error']
 };
 
 // Платформата е БЕЗПЛАТНА — без планове и лимити (старите стойности в колона plan се игнорират).
 var FREE = { name: 'Безплатен', seats: 1000, kids: 100000 };
 function planOf_(t) { return FREE; }
-var SCHEMA_VERSION = '11';
+var SCHEMA_VERSION = '12';
 
 // Google Calendar: кои събития се виждат в сайта
 var CAL_OFF_WORDS = ['почивк', 'почивен', 'почивни', 'отпуск', 'болничн', 'болен', 'болна', 'ваканц', 'не работя', 'отсъствам'];
@@ -72,34 +74,43 @@ var CAL_PRIVATE = ['#лично', '#скрий', '#private'];
 var CAL_DEFAULT_KEYWORDS = '#sws';
 var DEFAULT_POOL = 25;
 
+// Иконите са ключове от js/icons.js. По-старите записи пазят емоджи; сайтът сам ги сменя с икона.
 var DEFAULT_ACHIEVEMENTS = [
-  ['Първи 25 метра','🏊','Техника','стикер'],
-  ['Скок от стартов блок','🚀','Смелост','медал'],
-  ['Пълна тренировка без спиране','🔥','Издръжливост','тениска'],
-  ['Месец без отсъствие','📅','Постоянство','грамота']
+  ['Първи 25 метра','swim','Техника','стикер'],
+  ['Скок от стартов блок','dive','Смелост','медал'],
+  ['Пълна тренировка без спиране','timer','Издръжливост',''],
+  ['Месец без отсъствие','calendar','Постоянство','грамота']
+];
+
+// Примерни награди за ниво: създават се като чернови, само ако треньорът ги поиска
+var SAMPLE_PRIZES = [
+  { name: 'Плувна шапка', icon: 'swimcap', levelNo: 3 },
+  { name: 'Бутилка за вода', icon: 'bottle', levelNo: 4 },
+  { name: 'Тениска на отбора', icon: 'shirt', levelNo: 6 },
+  { name: 'Купа и раница', icon: 'cup', levelNo: 8 }
 ];
 
 // Стълба от умения — етап 1 → 4. Всеки отбор може да ги промени.
 var STAGES = { 1: 'Приятел с водата', 2: 'Плава с помощ', 3: 'Самостоятелно', 4: 'Плувец' };
 var DEFAULT_SKILLS = [
-  [1,'Влиза сам във водата','🛁'], [1,'Потапя лицето','😊'], [1,'Издишва под водата','🫧'], [1,'Звездичка по корем','⭐'],
-  [2,'Звездичка по гръб','🌟'], [2,'Плъзгане с дъска','🏄'], [2,'Крака кроул с дъска','🦵'], [2,'Плува без коланче','🎉'],
-  [3,'Плува без плавници','🐟'], [3,'10 м кроул','🌊'], [3,'10 м гръб','🔄'], [3,'Скок във водата','💦'],
-  [4,'25 м кроул','🏊'], [4,'25 м гръб','🐬'], [4,'Дишане настрани','💨'], [4,'Скок от стартов блок','🚀'], [4,'50 м без спиране','🔥']
+  [1,'Влиза сам във водата','ladder'], [1,'Потапя лицето','goggles'], [1,'Издишва под водата','bubbles'], [1,'Звездичка по корем','float'],
+  [2,'Звездичка по гръб','star'], [2,'Плъзгане с дъска','board'], [2,'Крака кроул с дъска','foot'], [2,'Плува без коланче','party'],
+  [3,'Плува без плавници','fish'], [3,'10 м кроул','swim'], [3,'10 м гръб','back'], [3,'Скок във водата','waves'],
+  [4,'25 м кроул','swim'], [4,'25 м гръб','back'], [4,'Дишане настрани','breath'], [4,'Скок от стартов блок','dive'], [4,'50 м без спиране','timer']
 ];
 var STAGE_POINTS = { 1: 30, 2: 40, 3: 50, 4: 60 };
 
 // Точки и нива — смятат се „на живо" от данните, нищо не се пази отделно
 var POINTS = { attended: 10, award: 25, competition: 20, place1: 30, place2: 20, place3: 10 };
 var LEVELS = [
-  { min: 0,    name: 'Капка',        icon: '💧' },
-  { min: 100,  name: 'Жабче',        icon: '🐸' },
-  { min: 250,  name: 'Рибка',        icon: '🐟' },
-  { min: 450,  name: 'Октопод',      icon: '🐙' },
-  { min: 700,  name: 'Костенурка',   icon: '🐢' },
-  { min: 1000, name: 'Делфин',       icon: '🐬' },
-  { min: 1400, name: 'Акула',        icon: '🦈' },
-  { min: 1900, name: 'Кит',          icon: '🐋' }
+  { min: 0,    name: 'Капка',        icon: 'drop' },
+  { min: 100,  name: 'Жабче',        icon: 'frog' },
+  { min: 250,  name: 'Рибка',        icon: 'fish' },
+  { min: 450,  name: 'Октопод',      icon: 'octopus' },
+  { min: 700,  name: 'Костенурка',   icon: 'turtle' },
+  { min: 1000, name: 'Делфин',       icon: 'dolphin' },
+  { min: 1400, name: 'Акула',        icon: 'shark' },
+  { min: 1900, name: 'Кит',          icon: 'whale' }
 ];
 
 /* ---------------- Меню в таблицата ---------------- */
@@ -434,7 +445,17 @@ function handle_(req) {
       case 'award':                return actAward_(p);
       case 'removeAward':          return actDeleteChildRow_('Awards', p.id, p._teamId);
 
+      case 'prizes':               return actPrizes_(p);
+      case 'createPrize':          return actCreatePrize_(p);
+      case 'samplePrizes':         return actSamplePrizes_(p);
+      case 'updatePrize':          return actUpdatePrize_(p);
+      case 'publishPrizes':        return actPublishPrizes_(p);
+      case 'deletePrize':          return actDeletePrize_(p);
+      case 'givePrize':            return actGivePrize_(p);
+      case 'undoPrize':            return actUndoPrize_(p);
+
       case 'skills':               return D(skillsOut_(p._teamId, true));
+      case 'awardSkill':           return actAwardSkill_(p);
       case 'createSkill':          return actCreateSkill_(p);
       case 'updateSkill':          return actUpdateSkill_(p);
       case 'deleteSkill':          return actDeleteSkill_(p);
@@ -746,6 +767,10 @@ function actBootstrap_(p) {
   var kids = inTeam_(readObjects_('Children'), p._teamId)
     .filter(function (c) { return nb_(c.isActive); })
     .map(function (c) { return childListOut_(c, stats[c.id]); });
+  // Кои умения има вече всеки: за бързото отбелязване на няколко плувци наведнъж
+  var have = {};
+  readObjects_('ChildSkills').forEach(function (r) { (have[r.childId] || (have[r.childId] = [])).push(r.skillId); });
+  kids.forEach(function (k) { k.sk = have[k.id] || []; });
   sortKids_(kids);
   return D({
     coaches: activeCoaches_(p._teamId).map(function (c) { return { id: c.id, fullName: c.fullName, email: c.email }; }),
@@ -754,6 +779,7 @@ function actBootstrap_(p) {
     skills: skillsOut_(p._teamId, false),
     achievements: inTeam_(readObjects_('Achievements'), p._teamId).filter(function (a) { return nb_(a.isActive); }).map(achOut_),
     levels: LEVELS, stages: STAGES, points: POINTS,
+    prizesDue: prizesDue_(p._teamId).length,
     notify: notifyStatus_(),
     team: (function () { var t = findById_('Teams', p._teamId) || {}; return { name: t.name || '', poolLength: poolOk_(t.poolLength) || DEFAULT_POOL, kidCoaches: nb_(t.kidCoaches) }; })()
   });
@@ -893,6 +919,7 @@ function actChild_(p) {
   var c = mustChild_(p.id, p._teamId);
   var out = childOut_(c);
   out.stats = statsByChild_(p._teamId)[c.id] || emptyStats_();
+  out.prizes = childPrizes_(c.id, p._teamId, out.stats.points);
   return D(out);
 }
 
@@ -962,7 +989,7 @@ function actDeleteChild_(p) {
   mustChild_(p.id, p._teamId);
   var cid = String(p.id);
   var byChild = function (r) { return String(r.childId) === cid; };
-  ['Participants', 'Progress', 'Awards', 'Competitions', 'ChildSkills'].forEach(function (n) { deleteWhere_(n, byChild); });
+  ['Participants', 'Progress', 'Awards', 'Competitions', 'ChildSkills', 'PrizeGiven'].forEach(function (n) { deleteWhere_(n, byChild); });
   deleteById_('Children', cid);
   return D(null);
 }
@@ -1025,7 +1052,7 @@ function awardsForChild_(childId) {
     .filter(function (a) { return String(a.childId) === String(childId); })
     .map(function (a) {
       var d = ach[a.achievementId] || {};
-      return { id: a.id, name: d.name || '', icon: d.icon || '🏅', reward: nn_(d.reward), category: nn_(d.category),
+      return { id: a.id, name: d.name || '', icon: d.icon || 'medal', reward: nn_(d.reward), category: nn_(d.category),
                awardedDate: nd_(a.awardedDate), note: nn_(a.note), coachName: (coaches[a.awardedBy] || {}).fullName || null };
     });
   out.sort(function (a, b) { return (b.awardedDate || '').localeCompare(a.awardedDate || ''); });
@@ -1093,14 +1120,30 @@ function actToggleSkill_(p) {
     deleteById_('ChildSkills', existing.id);
     return D({ done: false });
   }
+  var news = newsFor_(p._teamId, [child], function () { addSkill_(child, skill, d, p); });
+  return D({ done: true, news: news });
+}
+
+function addSkill_(child, skill, d, p) {
   appendObject_('ChildSkills', {
     id: Utilities.getUuid(), childId: child.id, skillId: skill.id,
     achievedDate: d.date ? nd_(d.date) : today_(), coachId: p._coachId, note: d.note || '', createdAt: nowIso_()
   });
-  queueParentEmail_(child, 'skill', 'Ново умение: ' + skill.name + ' ' + (skill.icon || ''),
-    '<p><b>' + h_(child.firstName) + '</b> вече може: <b>' + h_(skill.name) + '</b> ' + h_(skill.icon || '') + '</p>' +
-    '<p>+' + (num_(skill.points) || 0) + ' точки 🌟</p>');
-  return D({ done: true });
+  queueParentEmail_(child, 'skill', 'Ново умение: ' + skill.name,
+    '<p><b>' + h_(child.firstName) + '</b> вече може: <b>' + h_(skill.name) + '</b></p>' +
+    '<p>+' + (num_(skill.points) || 0) + ' точки</p>');
+}
+
+// Едно умение за няколко плувци наведнъж. Който вече го има, се прескача.
+function actAwardSkill_(p) {
+  var d = p.data || {};
+  var skill = mustInTeam_('Skills', d.skillId, p._teamId, 'Умението не е намерено.');
+  var has = {}, seen = {};
+  readObjects_('ChildSkills').forEach(function (r) { if (String(r.skillId) === String(skill.id)) has[r.childId] = 1; });
+  var kids = (d.childIds || []).filter(function (id) { return !seen[id] && (seen[id] = 1); })
+    .map(function (id) { return mustChild_(id, p._teamId); }).filter(function (c) { return !has[c.id]; });
+  var news = newsFor_(p._teamId, kids, function () { kids.forEach(function (c) { addSkill_(c, skill, d, p); }); });
+  return D({ count: kids.length, news: news });
 }
 
 /* ---------------- Покана към родителя (имейл с кода) ---------------- */
@@ -2103,7 +2146,7 @@ function actCreateProgress_(p) {
    Постижения (награди)
    ============================================================ */
 function achOut_(a) {
-  return { id: a.id, name: a.name || '', icon: a.icon || '🏅', category: nn_(a.category),
+  return { id: a.id, name: a.name || '', icon: a.icon || 'medal', category: nn_(a.category),
            reward: nn_(a.reward), isActive: nb_(a.isActive) };
 }
 
@@ -2119,7 +2162,7 @@ function actCreateAchievement_(p) {
   var d = p.data || {};
   var id = Utilities.getUuid();
   appendObject_('Achievements', {
-    id: id, name: d.name || '', icon: d.icon || '🏅', category: d.category || '',
+    id: id, name: d.name || '', icon: d.icon || 'medal', category: d.category || '',
     reward: d.reward || '', isActive: 'TRUE', createdAt: nowIso_(), teamId: p._teamId
   });
   return D({ id: id });
@@ -2152,15 +2195,173 @@ function actAward_(p) {
              awardedDate: d.awardedDate ? nd_(d.awardedDate) : today_(), awardedBy: p._coachId,
              note: d.note || '', createdAt: nowIso_() };
   });
-  appendObjects_('Awards', rows);
+  var news = newsFor_(p._teamId, kids, function () { appendObjects_('Awards', rows); });
   kids.forEach(function (c) {
-    queueParentEmail_(c, 'award', c.firstName + ' получи награда: ' + ach.name + ' ' + (ach.icon || ''),
-      '<p style="font-size:42px;margin:0">' + h_(ach.icon || '🏅') + '</p>' +
-      '<p><b>' + h_(c.firstName) + '</b> получи постижението <b>„' + h_(ach.name) + '"</b>' +
-      (ach.reward ? ' и печели <b>' + h_(ach.reward) + '</b> 🎁' : '') + '.</p>' +
+    queueParentEmail_(c, 'award', c.firstName + ' получи отличие: ' + ach.name,
+      '<p><b>' + h_(c.firstName) + '</b> получи отличието <b>„' + h_(ach.name) + '"</b>' +
+      (ach.reward ? ' и печели <b>' + h_(ach.reward) + '</b>' : '') + '.</p>' +
       (d.note ? '<p><i>„' + h_(d.note) + '"</i></p>' : ''));
   });
-  return D({ id: rows[0].id, count: rows.length });
+  return D({ id: rows[0].id, count: rows.length, news: news });
+}
+
+/* ============================================================
+   Награди за ниво или точки: истински неща (шапка, тениска…)
+   ------------------------------------------------------------
+   Треньорът задава какво се печели и при кое ниво или колко точки.
+   Дали плувецът я е стигнал, се смята на живо от точките му;
+   пази се само кога е връчена. Черновите (isActive = FALSE)
+   не се виждат от родителите и не чакат връчване.
+   ============================================================ */
+function prizeNeed_(z) {
+  var no = num_(z.levelNo);
+  if (no) return LEVELS[Math.min(LEVELS.length, Math.max(1, no)) - 1].min;
+  return num_(z.points) || 0;
+}
+function prizeOut_(z) {
+  return { id: z.id, name: z.name || '', icon: z.icon || 'gift', levelNo: num_(z.levelNo) || null,
+           need: prizeNeed_(z), photo: nn_(z.photo), isActive: nb_(z.isActive) };
+}
+function prizesOf_(teamId, onlyActive) {
+  return inTeam_(readObjects_('Prizes'), teamId)
+    .filter(function (z) { return !onlyActive || nb_(z.isActive); })
+    .map(prizeOut_)
+    .sort(function (a, b) { return a.need - b.need || a.name.localeCompare(b.name, 'bg'); });
+}
+function givenMap_() {
+  var m = {};
+  readObjects_('PrizeGiven').forEach(function (g) { m[g.childId + '|' + g.prizeId] = g; });
+  return m;
+}
+// Наградите на един плувец: връчени, спечелени и следващи
+function childPrizes_(childId, teamId, points) {
+  var given = givenMap_();
+  return prizesOf_(teamId, false).map(function (z) {
+    var g = given[childId + '|' + z.id];
+    z.given = !!g; z.givenDate = g ? nd_(g.givenDate) : null; z.reached = points >= z.need;
+    return z;
+  }).filter(function (z) { return z.isActive || z.given; });
+}
+// Спечелени, но още невръчени, от всички активни плувци
+function prizesDue_(teamId) {
+  var prizes = prizesOf_(teamId, true);
+  if (!prizes.length) return [];
+  var stats = statsByChild_(teamId), given = givenMap_(), out = [];
+  var kids = inTeam_(readObjects_('Children'), teamId).filter(function (c) { return nb_(c.isActive); });
+  prizes.forEach(function (z) {
+    kids.forEach(function (c) {
+      var st = stats[c.id];
+      if (!st || st.points < z.need || given[c.id + '|' + z.id]) return;
+      out.push({ childId: c.id, firstName: c.firstName, lastName: c.lastName, prizeId: z.id, name: z.name, icon: z.icon, points: st.points, levelNo: st.level.no });
+    });
+  });
+  return out;
+}
+// Какво ново печелят тези плувци от записа: ново ниво и награди
+function newsFor_(teamId, kids, write) {
+  var before = {}, stats = statsByChild_(teamId);
+  kids.forEach(function (c) { before[c.id] = stats[c.id] || emptyStats_(); });
+  write();
+  if (!kids.length) return [];
+  var prizes = prizesOf_(teamId, true), given = givenMap_(), out = [];
+  stats = statsByChild_(teamId);
+  kids.forEach(function (c) {
+    var a = before[c.id], b = stats[c.id] || a;
+    var won = prizes.filter(function (z) { return a.points < z.need && b.points >= z.need && !given[c.id + '|' + z.id]; })
+      .map(function (z) { return { id: z.id, name: z.name, icon: z.icon }; });
+    var up = b.level.no > a.level.no ? { no: b.level.no, name: b.level.name, icon: b.level.icon } : null;
+    if (up || won.length) out.push({ childId: c.id, firstName: c.firstName, lastName: c.lastName, level: up, prizes: won });
+  });
+  return out;
+}
+
+function actPrizes_(p) {
+  var counts = {}, kids = childMap_(), names = {}, given = [];
+  var list = prizesOf_(p._teamId, false);
+  list.forEach(function (z) { names[z.id] = z; });
+  readObjects_('PrizeGiven').forEach(function (g) {
+    var c = kids[g.childId], z = names[g.prizeId];
+    if (!c || !z) return;
+    counts[z.id] = (counts[z.id] || 0) + 1;
+    given.push({ childId: c.id, prizeId: z.id, firstName: c.firstName, lastName: c.lastName, name: z.name, icon: z.icon, givenDate: nd_(g.givenDate), at: g.createdAt || '' });
+  });
+  list.forEach(function (z) { z.givenCount = counts[z.id] || 0; });
+  given.sort(function (a, b) { return (b.givenDate + b.at).localeCompare(a.givenDate + a.at); });
+  return D({ prizes: list, due: prizesDue_(p._teamId), given: given.slice(0, 10) });
+}
+
+function prizePatch_(d) {
+  var patch = {};
+  if (d.name !== undefined) {
+    patch.name = String(d.name || '').trim().slice(0, 60);
+    if (!patch.name) throw new Denied_(400, 'Въведи име на наградата.');
+  }
+  if (d.icon !== undefined) patch.icon = String(d.icon || 'gift').slice(0, 20);
+  if (d.levelNo !== undefined || d.points !== undefined) {
+    var no = Number(d.levelNo) || 0, pts = Math.round(Number(d.points) || 0);
+    if (no) {
+      if (no < 1 || no > LEVELS.length || no !== Math.floor(no)) throw new Denied_(400, 'Няма такова ниво.');
+      patch.levelNo = String(no); patch.points = '';
+    } else {
+      if (pts < 1 || pts > 100000) throw new Denied_(400, 'Напиши при колко точки се печели.');
+      patch.levelNo = ''; patch.points = String(pts);
+    }
+  }
+  if (d.photo !== undefined) {
+    var ph = String(d.photo || '');
+    // само малка снимка, намалена от сайта: всичко в базата се чете при всяко зареждане
+    if (ph && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(ph) || ph.length > 70000)) throw new Denied_(400, 'Снимката е твърде голяма или не е снимка.');
+    patch.photo = ph;
+  }
+  if (d.isActive !== undefined) patch.isActive = d.isActive ? 'TRUE' : 'FALSE';
+  return patch;
+}
+function actCreatePrize_(p) {
+  var d = p.data || {}, row = prizePatch_({ name: d.name, icon: d.icon, levelNo: d.levelNo || 0, points: d.points || 0, photo: d.photo || '', isActive: d.isActive !== false });
+  if (inTeam_(readObjects_('Prizes'), p._teamId).length >= 40) return E(400, 'Наградите са твърде много (до 40).');
+  row.id = Utilities.getUuid(); row.createdAt = nowIso_(); row.teamId = p._teamId;
+  appendObject_('Prizes', row);
+  return D({ id: row.id });
+}
+function actSamplePrizes_(p) {
+  if (inTeam_(readObjects_('Prizes'), p._teamId).length) return E(400, 'Вече има награди.');
+  appendObjects_('Prizes', SAMPLE_PRIZES.map(function (z) {
+    return { id: Utilities.getUuid(), name: z.name, icon: z.icon, levelNo: String(z.levelNo), points: '', photo: '', isActive: 'FALSE', createdAt: nowIso_(), teamId: p._teamId };
+  }));
+  return D(null);
+}
+function actUpdatePrize_(p) {
+  mustInTeam_('Prizes', p.id, p._teamId, 'Наградата не е намерена.');
+  updateById_('Prizes', p.id, prizePatch_(p.data || {}));
+  return D(null);
+}
+function actPublishPrizes_(p) {
+  inTeam_(readObjects_('Prizes'), p._teamId).slice().forEach(function (z) { if (!nb_(z.isActive)) updateById_('Prizes', z.id, { isActive: 'TRUE' }); });
+  return D(null);
+}
+function actDeletePrize_(p) {
+  mustInTeam_('Prizes', p.id, p._teamId, 'Наградата не е намерена.');
+  deleteWhere_('PrizeGiven', function (g) { return String(g.prizeId) === String(p.id); });
+  deleteById_('Prizes', p.id);
+  return D(null);
+}
+function actGivePrize_(p) {
+  var d = p.data || {};
+  var child = mustChild_(d.childId, p._teamId);
+  var z = prizeOut_(mustInTeam_('Prizes', d.prizeId, p._teamId, 'Наградата не е намерена.'));
+  if (givenMap_()[child.id + '|' + z.id]) return D(null);
+  var st = statsByChild_(p._teamId)[child.id] || emptyStats_();
+  if (!z.isActive || st.points < z.need) return E(400, 'Тази награда още не е спечелена.');
+  appendObject_('PrizeGiven', { id: Utilities.getUuid(), childId: child.id, prizeId: z.id, givenDate: today_(), givenBy: p._coachId, createdAt: nowIso_() });
+  queueParentEmail_(child, 'prize', child.firstName + ' спечели награда: ' + z.name,
+    '<p><b>' + h_(child.firstName) + '</b> стигна ' + st.points + ' точки (ниво „' + h_(st.level.name) + '") и получи <b>' + h_(z.name) + '</b>.</p>');
+  return D(null);
+}
+function actUndoPrize_(p) {
+  var d = p.data || {};
+  var child = mustChild_(d.childId, p._teamId);
+  deleteWhere_('PrizeGiven', function (g) { return String(g.childId) === String(child.id) && String(g.prizeId) === String(d.prizeId); });
+  return D(null);
 }
 
 /* ============================================================
@@ -2170,7 +2371,7 @@ function skillsOut_(teamId, includeInactive) {
   return inTeam_(readObjects_('Skills'), teamId)
     .filter(function (s) { return includeInactive || nb_(s.isActive); })
     .map(function (s) {
-      return { id: s.id, name: s.name || '', icon: s.icon || '⭐', stage: num_(s.stage) || 1,
+      return { id: s.id, name: s.name || '', icon: s.icon || 'star', stage: num_(s.stage) || 1,
                stageName: STAGES[num_(s.stage) || 1] || '', points: num_(s.points) || 0,
                sortOrder: num_(s.sortOrder) || 0, isActive: nb_(s.isActive) };
     })
@@ -2183,7 +2384,7 @@ function actCreateSkill_(p) {
   if (!name) return E(400, 'Въведи име на умението.');
   var stage = Math.min(4, Math.max(1, Number(d.stage) || 1));
   var id = Utilities.getUuid();
-  appendObject_('Skills', { id: id, name: name.slice(0, 80), icon: d.icon || '⭐', stage: String(stage),
+  appendObject_('Skills', { id: id, name: name.slice(0, 80), icon: d.icon || 'star', stage: String(stage),
     points: numStr_(d.points) || String(STAGE_POINTS[stage]), sortOrder: String(Date.now() % 100000),
     isActive: 'TRUE', createdAt: nowIso_(), teamId: p._teamId });
   return D({ id: id });
@@ -2194,7 +2395,7 @@ function actUpdateSkill_(p) {
   var d = p.data || {};
   var patch = {};
   if (d.name !== undefined) patch.name = String(d.name || '').trim().slice(0, 80);
-  if (d.icon !== undefined) patch.icon = d.icon || '⭐';
+  if (d.icon !== undefined) patch.icon = d.icon || 'star';
   if (d.stage !== undefined) patch.stage = String(Math.min(4, Math.max(1, Number(d.stage) || 1)));
   if (d.points !== undefined) patch.points = numStr_(d.points);
   if (d.isActive !== undefined) patch.isActive = d.isActive ? 'TRUE' : 'FALSE';
@@ -2235,7 +2436,7 @@ function actCreateCompetition_(p) {
     '<p><b>' + h_(child.firstName) + '</b> участва в <b>' + h_(row.eventName) + '</b>' +
     (row.location ? ' (' + h_(row.location) + ')' : '') + '.</p>' +
     (row.discipline ? '<p>' + h_(row.discipline) + (row.timeText ? ' — <b>' + h_(row.timeText) + '</b>' : '') + '</p>' : '') +
-    (place ? '<p style="font-size:20px">' + (place <= 3 ? ['🥇', '🥈', '🥉'][place - 1] + ' ' : '') + '<b>' + place + ' място</b></p>' : ''));
+    (place ? '<p style="font-size:20px">' + '<b>' + place + ' място</b></p>' : ''));
   return D({ id: row.id });
 }
 
@@ -2407,12 +2608,17 @@ function alertsFor_(teamId, date) {
     if (mu && mu < date) alerts.push({ kind: 'medical', level: 'high', childId: c.id, childName: name, text: 'Медицинското е изтекло на ' + bgDate_(mu) });
     else if (mu && mu <= soon) alerts.push({ kind: 'medical', level: 'mid', childId: c.id, childName: name, text: 'Медицинското изтича на ' + bgDate_(mu) });
     var bd = nd_(c.birthDate).slice(5);
-    if (bd && bd === md) alerts.push({ kind: 'birthday', level: 'fun', childId: c.id, childName: name, text: 'Има рожден ден днес! 🎂' });
-    else if (bd && week.indexOf(bd) > 0) alerts.push({ kind: 'birthday', level: 'fun', childId: c.id, childName: name, text: 'Рожден ден на ' + bd.split('-').reverse().join('.') + ' 🎂' });
+    if (bd && bd === md) alerts.push({ kind: 'birthday', level: 'fun', childId: c.id, childName: name, text: 'Има рожден ден днес' });
+    else if (bd && week.indexOf(bd) > 0) alerts.push({ kind: 'birthday', level: 'fun', childId: c.id, childName: name, text: 'Рожден ден на ' + bd.split('-').reverse().join('.') });
     if (!nb_(c.isAdult) && !c.parentPhone && !c.emergencyPhone && !c.emergencyContact && !c.parentContact)
       alerts.push({ kind: 'contact', level: 'mid', childId: c.id, childName: name, text: 'Няма телефон за спешна връзка' });
   });
-  var rank = { high: 0, mid: 1, fun: 2 };
+  var due = {};
+  prizesDue_(teamId).forEach(function (z) { (due[z.childId] || (due[z.childId] = { n: (z.firstName + ' ' + z.lastName).trim(), p: [] })).p.push(z.name); });
+  Object.keys(due).forEach(function (cid) {
+    alerts.push({ kind: 'prize', level: 'win', childId: cid, childName: due[cid].n, text: 'За връчване: ' + due[cid].p.join(', ') });
+  });
+  var rank = { high: 0, win: 1, mid: 2, fun: 3 };
   alerts.sort(function (a, b) { return rank[a.level] - rank[b.level]; });
   return alerts;
 }
@@ -2539,6 +2745,9 @@ function actParentDashboard_(p) {
     },
     stats: stats,
     skills: childSkillsOut_(child.id, teamId),
+    prizes: childPrizes_(child.id, teamId, stats.points).map(function (z) {
+      return { name: z.name, icon: z.icon, photo: z.photo, levelNo: z.levelNo, need: z.need, reached: z.reached, given: z.given, givenDate: z.givenDate };
+    }),
     achievements: awardsForChild_(child.id).map(function (a) { return { icon: a.icon, name: a.name, reward: a.reward, awardedDate: a.awardedDate, note: a.note }; }),
     competitions: competitionsForChild_(child.id).map(function (k) { delete k.notes; return k; }),
     history: past,
@@ -2584,7 +2793,7 @@ function setupNotifications() {
 
 function sendTestEmail() {
   var me = Session.getActiveUser().getEmail();
-  var ok = sendBrevo_(me, 'Тест', 'Тестов имейл от SwimWithSmile', wrapEmail_('<p>Ако виждаш това, известията работят. 🎉</p>'));
+  var ok = sendBrevo_(me, 'Тест', 'Тестов имейл от SwimWithSmile', wrapEmail_('<p>Ако виждаш това, известията работят.</p>'));
   SpreadsheetApp.getUi().alert(ok === true ? 'Изпратено до ' + me : 'Грешка: ' + ok);
 }
 
@@ -2612,7 +2821,7 @@ function appLinkHtml_(label, hash) {
 
 function wrapEmail_(inner) {
   return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0B2545;line-height:1.5">' +
-    '<div style="background:linear-gradient(135deg,#46D6F7,#1F5FD6);color:#fff;padding:18px 22px;border-radius:16px 16px 0 0;font-weight:800;font-size:18px">🌊 SwimWithSmile</div>' +
+    '<div style="background:linear-gradient(135deg,#46D6F7,#1F5FD6);color:#fff;padding:18px 22px;border-radius:16px 16px 0 0;font-weight:800;font-size:18px">SwimWithSmile</div>' +
     '<div style="background:#fff;border:1px solid #E3ECFA;border-top:0;padding:22px;border-radius:0 0 16px 16px">' + inner + '</div>' +
     '<p style="color:#7E93B4;font-size:12px;text-align:center">Получавате този имейл, защото тренирате (или детето ви тренира) с отбор в SwimWithSmile. За отписване кажете на треньора.</p></div>';
 }
@@ -2673,7 +2882,7 @@ function dailyDigest() {
       var mu = nd_(c.medicalUntil);
       if (mu && mu === in14) alerts.push({ childName: name, text: 'медицинското изтича след 14 дни (' + bgDate_(mu) + ')' });
       if (mu && mu === yest) alerts.push({ childName: name, text: 'медицинското изтече вчера' });
-      if (nd_(c.birthDate).slice(5) === md) alerts.push({ childName: name, text: 'има рожден ден днес 🎂' });
+      if (nd_(c.birthDate).slice(5) === md) alerts.push({ childName: name, text: 'има рожден ден днес' });
     });
     if (alerts.length) {
       var html = '<p><b>Добро утро!</b> Ето какво да имаш предвид днес:</p><ul>' +
@@ -2710,7 +2919,7 @@ function weeklyParentDigest_(team, stats) {
     enqueue_({ teamId: team.id, childId: c.id, kind: 'weekly', toEmail: c.parentEmail, toName: c.parentName || '',
       subject: 'Седмицата на ' + c.firstName + ' в басейна',
       html: '<p>Тази седмица <b>' + h_(c.firstName) + '</b> беше на <b>' + present + ' от ' + list.length + '</b> тренировки.</p>' +
-        '<p>Ниво: <b>' + h_(st.level.icon + ' ' + st.level.name) + '</b> · ' + st.points + ' точки</p>' +
+        '<p>Ниво: <b>' + h_(st.level.name) + '</b> · ' + st.points + ' точки</p>' +
         (notes ? '<p>От треньора:</p><ul>' + notes + '</ul>' : '') +
         appLinkHtml_('Виж напредъка', '#/login?parent') +
         '<p style="color:#7E93B4;font-size:12px">Код за достъп: ' + h_(c.parentCode) + '</p>' });
@@ -3263,7 +3472,7 @@ function actCreateDemo_(p) {
   // --- тренировки: 5 седмици назад + 2 напред, по дните на групите ---
   var sets = { 0: ['1x2', '2x2', '1x4'], 1: ['2x4', '4x2', '3x3'], 2: ['4x4', '2x6', '3x4'], 3: ['4x6, 2x4', '5x6', '4x8'], 4: ['4x8, 4x6', '6x8, 2x10', '10x6, 4x4'] };
   var moods = ['много добро', 'добро', 'добро', 'неутрално', 'умора'];
-  var notesP = ['Браво! Днес доплува сама до въжето 💪', 'Чудесна тренировка, много старание!', 'Първи път без дъска — супер!', 'Днес беше уморен, но не се отказа 🙂'];
+  var notesP = ['Браво! Днес доплува сама до въжето', 'Чудесна тренировка, много старание!', 'Първи път без дъска — супер!', 'Днес беше уморен, но не се отказа'];
   var sessions = [], parts = [], from = addDays_(now, -35), until = addDays_(now, 14), todayS = today_(), seed = 7;
   var rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   for (var d = from; d <= until; d = addDays_(d, 1)) {
@@ -3355,7 +3564,7 @@ function actDeleteDemo_(p) {
   inTeam_(readObjects_('Sessions'), p._teamId).forEach(function (s) { if (String(s.seriesId || '').indexOf('demo-') === 0) sessIds[s.id] = 1; });
   var byKid = function (r) { return kidIds[r.childId]; };
   deleteWhere_('Participants', function (r) { return kidIds[r.childId] || sessIds[r.sessionId]; });
-  ['ChildSkills', 'Awards', 'Competitions', 'Progress'].forEach(function (t) { deleteWhere_(t, byKid); });
+  ['ChildSkills', 'Awards', 'Competitions', 'Progress', 'PrizeGiven'].forEach(function (t) { deleteWhere_(t, byKid); });
   deleteWhere_('Sessions', function (s) { return sessIds[s.id]; });
   deleteWhere_('Children', function (c) { return kidIds[c.id]; });
   var gids = {}; (st.groups || []).forEach(function (g) { gids[g] = 1; });
